@@ -1,11 +1,10 @@
 # Payments Route Map
 
-Payments is split into four layers:
+Payments is split into three strict internal layers, while the Rails interface edge lives in `app/{controllers,jobs,mailers}/payments/`:
 
-- `domain/` for payment rules and lifecycle.
-- `application/` for use cases and orchestration.
-- `adapters/` for inbound entry points and outbound integrations.
-- `presentation/` is not currently a payments layer; output shaping stays inside the outbound adapters that deliver mail or external responses.
+- `domain/` for pure Ruby payment rules, aggregates, entities, and lifecycle policies (zero `ApplicationRecord` inheritance).
+- `application/` for use cases, commands, queries, and orchestration.
+- `infrastructure/` for DI wiring, inbound webhook processors, outbound gateways/simulators, and ActiveRecord persistence records & mappers.
 
 ## Current Tree
 
@@ -21,29 +20,29 @@ payments/
     value_objects/
   application/
     commands/
-    dto/
+    dtos/
     handlers/
     ports/
     queries/
-    gateways.rb
-  adapters/
+  infrastructure/
+    di/
     inbound/
       webhooks/
         event/
           handler/
     outbound/
-      mailers/
       gateways/
       webhooks/
-      persistence/
-        payment/
-        webhook/
-          event/
+    persistence/
+      payment/
+      refund/
+      webhook/
+        event/
 ```
 
 ## Rules
 
 - Domain code stays pure and does not depend on Rails or infrastructure.
 - Application code coordinates payment workflows and returns result objects.
-- Inbound adapters receive external events or requests.
-- Outbound adapters call external services, persistence, or delivery channels.
+- Inbound infrastructure receives external webhook events or requests.
+- Outbound infrastructure calls external gateways/simulators, while persistence records & mappers bridge domain POPOs to ActiveRecord.

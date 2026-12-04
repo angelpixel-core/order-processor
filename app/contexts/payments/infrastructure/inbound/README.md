@@ -1,4 +1,4 @@
-# Payments Inbound Adapters
+# Payments Inbound Infrastructure
 
 Current inbound subtree:
 
@@ -6,4 +6,4 @@ Current inbound subtree:
 
 ## Rule
 
-- Inbound adapters translate webhook payloads and controller input into application commands.
+- Inbound infrastructure translates webhook payloads and controller input into application commands.

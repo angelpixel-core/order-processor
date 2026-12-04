@@ -1,11 +1,10 @@
 # Billing Route Map
 
-Billing is split into four layers:
+Billing is split into three strict internal layers, while the Rails interface edge lives in `app/{jobs,mailers,views}/billing/`:
 
 - `domain/` for pure business rules.
 - `application/` for use cases and orchestration.
-- `adapters/` for inbound entry points and outbound integrations.
-- `presentation/` for HTML, JSON, stream, and binary output shaping.
+- `infrastructure/` for DI wiring, inbound event consumers, outbound tax integrations, and ActiveRecord persistence.
 
 ## Current Tree
 
@@ -13,37 +12,28 @@ Billing is split into four layers:
 billing/
   domain/
   application/
-  adapters/
+  infrastructure/
+    di/
     inbound/
       event_consumers/
     outbound/
-      mailers/
       integrations/
         tax_providers/
           arca/
-      persistence/
-  presentation/
-    html/
-    json/
-    stream/
-    binary/
+    persistence/
+      invoice/
 ```
 
 ## Current Physical Subtrees
 
-- `adapters/inbound/event_consumers/`
-- `adapters/outbound/mailers/`
-- `adapters/outbound/integrations/tax_providers/`
-- `adapters/outbound/persistence/`
-- `presentation/html/`
-- `presentation/json/`
-- `presentation/stream/`
-- `presentation/binary/`
+- `infrastructure/di/`
+- `infrastructure/inbound/event_consumers/`
+- `infrastructure/outbound/integrations/tax_providers/`
+- `infrastructure/persistence/invoice/`
 
 ## Rules
 
 - Domain code does not depend on Rails controllers, views, or framework renderers.
 - Application use cases return result objects and coordinate domain work.
-- Inbound adapters receive external events, requests, or protocol messages.
-- Outbound adapters call external systems or local persistence.
-- Presentation turns billing data into a deliverable shape for the edge of the app.
+- Inbound infrastructure receives external events, requests, or protocol messages.
+- Outbound infrastructure calls external systems, while persistence records & mappers bridge domain models to ActiveRecord.

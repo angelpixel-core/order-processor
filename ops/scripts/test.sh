@@ -9,8 +9,8 @@ TEST_APP_CORE_ENV_FILE="${ROOT_DIR}/env/${TEST_ENV}/app/core.env"
 TEST_APP_DB_ENV_FILE="${ROOT_DIR}/env/${TEST_ENV}/app/db.env"
 TEST_DB_BOOTSTRAP_ENV_FILE="${ROOT_DIR}/env/${TEST_ENV}/db/bootstrap.env"
 
-IMAGE_NAME="${IMAGE_NAME:-video-project-submission-app:test}"
-TEST_DB_CONTAINER_NAME="${TEST_DB_CONTAINER_NAME:-video-project-submission-app-test-db}"
+IMAGE_NAME="${IMAGE_NAME:-order-processor:test}"
+TEST_DB_CONTAINER_NAME="${TEST_DB_CONTAINER_NAME:-order-processor-test-db}"
 
 require_file() {
   if [ ! -f "$1" ]; then
@@ -55,13 +55,13 @@ ensure_database() {
   require_file "$TEST_DB_BOOTSTRAP_ENV_FILE"
   load_env_file "$TEST_APP_DB_ENV_FILE"
   load_env_file "$TEST_DB_BOOTSTRAP_ENV_FILE"
-  docker network inspect video_project_submission_app_net >/dev/null 2>&1 || \
-    docker network create --driver bridge video_project_submission_app_net >/dev/null
-  docker rm -f video-project-submission-app-db >/dev/null 2>&1 || true
+  docker network inspect order_processor_net >/dev/null 2>&1 || \
+    docker network create --driver bridge order_processor_net >/dev/null
+  docker rm -f order-processor-db >/dev/null 2>&1 || true
   docker rm -f "$TEST_DB_CONTAINER_NAME" >/dev/null 2>&1 || true
   docker run -d \
     --name "$TEST_DB_CONTAINER_NAME" \
-    --network video_project_submission_app_net \
+    --network order_processor_net \
     --network-alias db \
     --env-file "$TEST_DB_BOOTSTRAP_ENV_FILE" \
     -v "${ROOT_DIR}/ops/containers/db/entrypoint/initdb.d:/docker-entrypoint-initdb.d:ro" \
@@ -106,7 +106,7 @@ run_in_image() {
 
   if [ -n "${DATABASE_URL:-}" ]; then
     docker run --rm \
-      --network video_project_submission_app_net \
+      --network order_processor_net \
       --env-file "$TEST_APP_CORE_ENV_FILE" \
       --env-file "$TEST_APP_DB_ENV_FILE" \
       --env "DATABASE_URL=${DATABASE_URL}" \
@@ -114,7 +114,7 @@ run_in_image() {
       sh -lc "$command" sh "$@"
   else
     docker run --rm \
-      --network video_project_submission_app_net \
+      --network order_processor_net \
       --env-file "$TEST_APP_CORE_ENV_FILE" \
       --env-file "$TEST_APP_DB_ENV_FILE" \
       "$IMAGE_NAME" \
