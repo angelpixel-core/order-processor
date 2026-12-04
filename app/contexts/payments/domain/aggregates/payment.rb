@@ -6,7 +6,7 @@ module Payments
         TERMINAL_STATUSES = Payments::Domain::ValueObjects::PaymentStatus::TERMINAL_STATUSES
         STATUSES = Payments::Domain::ValueObjects::PaymentStatus::ALLOWED_VALUES
 
-        attr_reader :id, :project_id, :status, :provider, :idempotency_key,
+        attr_reader :id, :order_id, :status, :provider, :idempotency_key,
                     :amount_cents, :currency, :provider_reference,
                     :invoice_number, :invoice_generated_at, :invoice_emailed_at,
                     :created_at, :updated_at,
@@ -14,6 +14,7 @@ module Payments
 
         def initialize(
           id: nil,
+          order_id: nil,
           project_id: nil,
           status: "pending",
           provider: "fake",
@@ -31,7 +32,7 @@ module Payments
           refunds: []
         )
           @id = id
-          @project_id = project_id
+          @order_id = order_id || project_id
           @status = normalize_status(status)
           @provider = normalize_provider(provider)
           @idempotency_key = idempotency_key

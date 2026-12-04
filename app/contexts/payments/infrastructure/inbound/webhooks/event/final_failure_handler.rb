@@ -34,20 +34,20 @@ module Payments
                   provider_reference: payment.provider_reference.presence || event_payload_provider_reference(event)
                 )
 
-                payment.project&.broadcast_status_badge!
+                ActiveSupport::Notifications.instrument("payments.order_status_changed", order_id: payment.order_id)
 
                 update_payment_attempt!(payment:, event:, error_message: failure_message)
                 event.mark_failed!(failure_message, attempt: current_attempt, failure_reason_code: failure_reason_code)
 
                 Payments::Domain::Entities::PaymentNotificationIntent.create!(
                   payment: payment,
-                  project: payment.project,
+                  order_id: payment.order_id,
                   event_type: "payment.failed_final",
                   from_status: from_status,
                   to_status: "failed",
                   payload: {
                     payment_id: payment.id,
-                    order_id: payment.project_id,
+                    order_id: payment.order_id,
                     provider_event_id: event.provider_event_id,
                     webhook_event_id: event.id,
                     payment_status: "failed",

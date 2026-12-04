@@ -21,7 +21,7 @@ module Payments
           )
 
           Billing::GenerateInvoiceJob.perform_later(payment.id)
-          payment.project&.broadcast_status_badge!
+          ActiveSupport::Notifications.instrument("payments.order_status_changed", order_id: payment.order_id)
 
           Core::Result::Success.(data: { payment: payment, event: Payments::Domain::Events::PaymentCaptured.new(payment: payment) })
         end

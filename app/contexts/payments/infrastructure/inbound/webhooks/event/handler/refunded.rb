@@ -24,7 +24,7 @@ module Payments
                   processed_at: Time.current
                 )
 
-                payment.project&.broadcast_status_badge!
+                ActiveSupport::Notifications.instrument("payments.order_status_changed", order_id: payment.order_id)
 
                 update_payment_attempt!(status: :succeeded)
                 record_notification_intent!(from_status: from_status, to_status: :refunded, event_type: "payment.refunded")

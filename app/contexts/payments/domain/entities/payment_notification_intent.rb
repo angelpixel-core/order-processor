@@ -4,13 +4,14 @@ module Payments
       class PaymentNotificationIntent
         STATUSES = %w[pending sent failed].freeze
 
-        attr_reader :id, :payment_id, :project_id, :event_type, :from_status,
+        attr_reader :id, :payment_id, :order_id, :event_type, :from_status,
                     :to_status, :status, :payload, :scheduled_at, :processed_at,
                     :attempts_count, :last_error, :created_at, :updated_at
 
         def initialize(
           id: nil,
           payment_id: nil,
+          order_id: nil,
           project_id: nil,
           event_type: nil,
           from_status: nil,
@@ -26,7 +27,7 @@ module Payments
         )
           @id = id
           @payment_id = payment_id
-          @project_id = project_id
+          @order_id = order_id || project_id
           @event_type = event_type
           @from_status = from_status
           @to_status = to_status

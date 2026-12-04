@@ -8,7 +8,7 @@ module Payments
 
             Payments::Domain::Aggregates::Payment.new(
               id: record.id,
-              project_id: record.project_id,
+              order_id: record.order_id,
               status: record.status,
               provider: record.provider,
               idempotency_key: record.idempotency_key,
@@ -29,7 +29,7 @@ module Payments
             record = payment.respond_to?(:id) && payment.id.present? ? PaymentRecord.find_by(id: payment.id) : nil
             record ||= PaymentRecord.new
             record.assign_attributes(
-              project_id: payment.project_id,
+              order_id: payment.order_id,
               status: payment.status,
               provider: payment.provider,
               idempotency_key: payment.idempotency_key,

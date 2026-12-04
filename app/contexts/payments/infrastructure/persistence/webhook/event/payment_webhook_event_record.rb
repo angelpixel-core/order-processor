@@ -9,7 +9,6 @@ module Payments
             STATUSES = %w[received processed failed].freeze
 
             belongs_to :payment, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentRecord", optional: true
-            belongs_to :project, class_name: "Order", foreign_key: :project_id, optional: true
             has_many :processing_attempts, class_name: "Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventAttemptRecord", foreign_key: :payment_webhook_event_id, dependent: :destroy
 
             before_validation :normalize_provider
@@ -63,7 +62,7 @@ module Payments
 
             def synchronize_payment_context!(payment)
               attributes = { payment: payment }
-              attributes[:project] = payment.project if payment.project.present?
+              attributes[:order_id] = payment.order_id if payment.order_id.present?
               update!(attributes)
             end
 

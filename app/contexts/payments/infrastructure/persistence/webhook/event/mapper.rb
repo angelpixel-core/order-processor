@@ -16,7 +16,7 @@ module Payments
                 payload: record.payload,
                 signature: record.signature,
                 payment_id: record.payment_id,
-                project_id: record.project_id,
+                order_id: record.order_id,
                 received_at: record.received_at,
                 processed_at: record.processed_at,
                 created_at: record.created_at,
@@ -37,7 +37,7 @@ module Payments
                 payload: event.payload,
                 signature: event.signature,
                 payment_id: event.payment_id,
-                project_id: event.project_id,
+                order_id: event.order_id,
                 received_at: event.received_at,
                 processed_at: event.processed_at
               )

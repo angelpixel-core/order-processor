@@ -33,13 +33,13 @@ module Payments
               def record_notification_intent!(from_status:, to_status:, event_type: nil, payload: {})
                 Payments::Domain::Entities::PaymentNotificationIntent.create!(
                   payment: payment,
-                  project: payment.project,
+                  order_id: payment.order_id,
                   event_type: event_type.presence || "payment.#{to_status}",
                   from_status: from_status,
                   to_status: to_status,
                   payload: {
                     payment_id: payment.id,
-                    order_id: payment.project_id,
+                    order_id: payment.order_id,
                     provider_event_id: event.provider_event_id,
                     webhook_event_id: event.id,
                     payment_status: to_status
