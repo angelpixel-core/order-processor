@@ -1,18 +1,23 @@
-class CreateOfferCatalog < ActiveRecord::Migration[8.1]
+# frozen_string_literal: true
+
+class CreateCatalogTables < ActiveRecord::Migration[8.1]
   def change
-    create_table :offers, if_not_exists: true do |t|
+    create_table :offers do |t|
       t.string :key, null: false
       t.string :name, null: false
       t.text :description, null: false
+      t.string :vertical_key, null: false, default: "generic"
+      t.json :input_schema
       t.boolean :active, null: false, default: true
 
       t.timestamps
+
+      t.index :key, unique: true
+      t.index :name, unique: true
+      t.index :vertical_key
     end
 
-    add_index :offers, :key, unique: true
-    add_index :offers, :name, unique: true
-
-    create_table :offer_item_types, if_not_exists: true do |t|
+    create_table :offer_item_types do |t|
       t.string :key, null: false
       t.string :name, null: false
       t.text :description, null: false
@@ -20,12 +25,12 @@ class CreateOfferCatalog < ActiveRecord::Migration[8.1]
       t.boolean :active, null: false, default: true
 
       t.timestamps
+
+      t.index :key, unique: true
+      t.index :name, unique: true
     end
 
-    add_index :offer_item_types, :key, unique: true
-    add_index :offer_item_types, :name, unique: true
-
-    create_table :offer_item_type_assignments, if_not_exists: true do |t|
+    create_table :offer_item_type_assignments do |t|
       t.references :offer, null: false, foreign_key: true
       t.references :offer_item_type, null: false, foreign_key: true
       t.boolean :required, null: false, default: false
@@ -34,27 +39,27 @@ class CreateOfferCatalog < ActiveRecord::Migration[8.1]
       t.integer :max_selections
 
       t.timestamps
+
+      t.index %i[offer_id offer_item_type_id], name: :index_offer_item_type_assignments_on_offer_and_item_type, unique: true
+      t.index %i[offer_id position], name: :index_offer_item_type_assignments_on_offer_id_and_position
     end
 
-    add_index :offer_item_type_assignments, %i[offer_id offer_item_type_id], unique: true, name: "index_offer_item_type_assignments_on_offer_and_item_type"
-    add_index :offer_item_type_assignments, %i[offer_id position]
-
-    create_table :offer_variants, if_not_exists: true do |t|
+    create_table :offer_variants do |t|
       t.references :offer, null: false, foreign_key: true
       t.references :offer_item_type, null: false, foreign_key: true
       t.string :key, null: false
       t.string :name, null: false
       t.text :description, null: false
       t.integer :price_cents, null: false, default: 0
-      t.string :output_format
-      t.boolean :active, null: false, default: true
+      t.json :metadata
       t.integer :position, null: false, default: 0
+      t.boolean :active, null: false, default: true
 
       t.timestamps
-    end
 
-    add_index :offer_variants, %i[offer_id key], unique: true
-    add_index :offer_variants, %i[offer_id offer_item_type_id position], name: "index_offer_variants_on_offer_item_type_and_position"
-    add_index :offer_variants, :name
+      t.index %i[offer_id key], name: :index_offer_variants_on_offer_id_and_key, unique: true
+      t.index %i[offer_id offer_item_type_id position], name: :index_offer_variants_on_offer_item_type_and_position
+      t.index :name
+    end
   end
 end
