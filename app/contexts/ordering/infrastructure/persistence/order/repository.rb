@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Ordering
   module Infrastructure
     module Persistence
@@ -8,14 +10,14 @@ module Ordering
           end
 
           def find_by_id(id)
-            record = OrderRecord.includes(:order_line_records, :source_video_record).find_by(id: id)
+            record = OrderRecord.includes(:order_line_records).find_by(id: id)
             return unless record
 
             mapper.to_domain(record)
           end
 
           def find_by_uid(uid)
-            record = OrderRecord.includes(:order_line_records, :source_video_record).find_by(uid: uid.to_s)
+            record = OrderRecord.includes(:order_line_records).find_by(uid: uid.to_s)
             return unless record
 
             mapper.to_domain(record)

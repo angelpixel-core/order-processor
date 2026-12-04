@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Ordering
   module Infrastructure
     module Persistence
@@ -10,17 +12,14 @@ module Ordering
           def offer_variant
             @offer_variant ||= begin
               variant_id = offering_snapshot.fetch("offer_variant_id", offering_snapshot.fetch("offering_id", nil))
-              OfferVariant.find_by(id: variant_id) || Struct.new(:name, :description, :price_cents, :output_format).new(
-                offering_snapshot["name"],
-                offering_snapshot["description"],
-                offering_snapshot["price_cents"],
-                offering_snapshot["output_format"]
-              )
+              Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by(id: variant_id) ||
+                Struct.new(:name, :description, :price_cents, :metadata).new(
+                  offering_snapshot["name"],
+                  offering_snapshot["description"],
+                  offering_snapshot["price_cents"],
+                  offering_snapshot["metadata"] || {}
+                )
             end
-          end
-
-          def video_type
-            offer_variant
           end
 
           def offer_variant_id

@@ -1,22 +1,64 @@
+# frozen_string_literal: true
+
 module Ordering
   module Infrastructure
     module Persistence
       module Order
         class OrderRecord < ApplicationRecord
+          include AASM
+
           self.table_name = "orders"
 
           belongs_to :owner, class_name: "Identity::Domain::Aggregates::Account", foreign_key: :owner_account_id
           belongs_to :participant, class_name: "Identity::Domain::Aggregates::Account", foreign_key: :participant_account_id
           has_many :order_line_records, class_name: "Ordering::Infrastructure::Persistence::Order::OrderLineRecord", foreign_key: :order_id, dependent: :destroy, inverse_of: :order_record
-          has_many :payments, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentRecord", foreign_key: :project_id, primary_key: :id, dependent: :destroy
-          has_one :source_video_record, class_name: "Ordering::Infrastructure::Persistence::Order::SourceVideoRecord", foreign_key: :order_id, dependent: :destroy, inverse_of: :order_record
+          has_many :payments, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentRecord", foreign_key: :order_id, primary_key: :id, dependent: :destroy
+          has_many :comments, class_name: "Ordering::Infrastructure::Persistence::Order::CommentRecord", foreign_key: :order_id, dependent: :destroy, inverse_of: :order_record
+          has_many :notifications, class_name: "Notifications::Infrastructure::Persistence::NotificationRecord", foreign_key: :order_id, dependent: :destroy
 
-          def video_type_selections
-            order_line_records
+          after_update_commit :broadcast_status_badge
+
+          scope :for_budget_summary, lambda {
+            left_outer_joins(:order_line_records)
+              .select(<<~SQL.squish)
+                orders.*,
+                COALESCE(SUM(order_lines.line_total_cents), 0) AS total_budget_cents
+              SQL
+              .group("orders.id")
+          }
+
+          aasm column: :status do
+            state :draft, initial: true
+            state :placed
+            state :confirmed
+            state :completed
+            state :cancelled
+
+            event :submit do
+              transitions from: :draft, to: :placed
+            end
+
+            event :accept do
+              transitions from: :placed, to: :confirmed
+            end
+
+            event :complete do
+              transitions from: :confirmed, to: :completed
+            end
+
+            event :cancel do
+              transitions from: %i[placed confirmed], to: :cancelled
+            end
+
+            event :reopen do
+              transitions from: :cancelled, to: :draft
+            end
           end
 
-          def video_types
-            order_line_records.map(&:video_type).compact
+          validates :name, presence: true, if: :submitted?
+
+          def self.broadcast_status_badge_for(order_id)
+            find_by(id: order_id)&.broadcast_status_badge!
           end
 
           def offer_variants
@@ -27,24 +69,8 @@ module Ordering
             self[:total_budget_cents].presence || order_line_records.sum(&:line_total_cents)
           end
 
-          def draft?
-            status == "draft"
-          end
-
-          def placed?
-            status == "placed"
-          end
-
-          def confirmed?
-            status == "confirmed"
-          end
-
-          def completed?
-            status == "completed"
-          end
-
-          def cancelled?
-            status == "cancelled"
+          def submitted?
+            placed? || confirmed? || completed? || cancelled?
           end
 
           def active_payment
@@ -69,6 +95,10 @@ module Ordering
 
           def refund_request_processing?
             payments.joins(:refunds).merge(Payments::Domain::Entities::Refund.refund_processing).exists?
+          end
+
+          def refund_request_processed?
+            refund_request_processing?
           end
 
           def refund_request_refunded?
@@ -177,8 +207,16 @@ module Ordering
             end
           end
 
+          def custom_attributes_hash
+            custom_attributes.presence || {}
+          end
+
+          def raw_footage_url
+            custom_attributes_hash["source_url"]
+          end
+
           def raw_footage_metadata_hash
-            raw_footage_metadata.presence || {}
+            custom_attributes_hash["media_metadata"].presence || {}
           end
 
           def raw_footage_provider
@@ -210,6 +248,36 @@ module Ordering
 
           def raw_footage_previewable?
             raw_footage_provider.present? && (raw_footage_embed_url.present? || raw_footage_social_preview?)
+          end
+
+          def payment_history_html
+            ApplicationController.render(
+              partial: "ordering/orders/payment_history",
+              locals: { project: self }
+            )
+          end
+
+          def broadcast_status_badge!
+            current_order = reload
+
+            ActionCable.server.broadcast(
+              "order_status_#{id}",
+              {
+                type: "status_updated",
+                order_id: id,
+                status_badge_html: ApplicationController.render(partial: "ordering/orders/status_badge", locals: { project: current_order }),
+                payment_badge_html: ApplicationController.render(partial: "ordering/orders/workspace_order_payment_badge", locals: { project: current_order }),
+                payment_history_html: current_order.payment_history_html
+              }
+            )
+          end
+
+          private
+
+          def broadcast_status_badge
+            return unless previous_changes.key?("status")
+
+            broadcast_status_badge!
           end
         end
       end
