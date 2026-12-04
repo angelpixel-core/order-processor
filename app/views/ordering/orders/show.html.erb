@@ -11,7 +11,7 @@
 
   <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-4">
-      <%= render "raw_footage_preview", project: @project, parent_host: request.host, preview_mode: :show %>
+      <%= render "vertical_attributes_preview", project: @project, parent_host: request.host, preview_mode: :show %>
 
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
         <div>
@@ -49,8 +49,15 @@
         <dt class="col-sm-3 text-body-secondary">PM</dt>
         <dd class="col-sm-9"><%= @project.participant.name %></dd>
 
-        <dt class="col-sm-3 text-body-secondary">Raw footage</dt>
-        <dd class="col-sm-9"><%= @project.raw_footage_url.presence || "No footage URL yet" %></dd>
+        <dt class="col-sm-3 text-body-secondary">Vertical</dt>
+        <dd class="col-sm-9"><%= @project.vertical_key.humanize %></dd>
+
+        <% @project.vertical_schema.each do |field| %>
+          <% field_key = field["key"].to_s %>
+          <% field_value = @project.custom_attributes_hash[field_key] %>
+          <dt class="col-sm-3 text-body-secondary"><%= field["label"].presence || field_key.humanize %></dt>
+          <dd class="col-sm-9"><%= field_value.presence || "—" %></dd>
+        <% end %>
       </dl>
     </div>
   </div>

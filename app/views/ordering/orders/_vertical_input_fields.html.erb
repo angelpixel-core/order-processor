@@ -1,0 +1,36 @@
+<% order_form.input_schema.each do |field| %>
+  <% field_key = field["key"].to_s %>
+  <% field_label = field["label"].presence || field_key.humanize %>
+  <% field_type = field["type"].presence || "text" %>
+  <% field_name = order_form.custom_attribute_field_name(field_key) %>
+  <% field_value = order_form.custom_attribute_value(field_key) %>
+  <% field_id = "order_custom_attributes_#{field_key}" %>
+  <% feedback_id = "#{field_id}_feedback" %>
+  <% has_media_parser = field["parser"] == "media_url" %>
+  <% input_data = {
+    order_form_target: has_media_parser ? "customAttribute rawFootageUrl" : "customAttribute",
+    field_key: field_key,
+    field_label: field_label,
+    field_type: field_type,
+    required_field: field["required"] ? "true" : "false",
+    parser: field["parser"].to_s,
+    action: has_media_parser ? "input->order-form#syncFields blur->order-form#validateCustomAttributes" : "input->order-form#syncFields blur->order-form#validateCustomAttributes"
+  } %>
+
+  <div class="mb-3">
+    <%= label_tag field_id, field_label, class: "form-label" %>
+    <% if field_type == "textarea" %>
+      <%= text_area_tag field_name, field_value, id: field_id, rows: 3, class: "form-control", placeholder: field["placeholder"], required: field["required"], data: input_data %>
+    <% elsif field_type == "url" %>
+      <%= url_field_tag field_name, field_value, id: field_id, class: "form-control", placeholder: field["placeholder"], required: field["required"], data: input_data, aria: { describedby: feedback_id } %>
+    <% elsif field_type == "number" %>
+      <%= number_field_tag field_name, field_value, id: field_id, class: "form-control", placeholder: field["placeholder"], required: field["required"], data: input_data %>
+    <% else %>
+      <%= text_field_tag field_name, field_value, id: field_id, class: "form-control", placeholder: field["placeholder"], required: field["required"], data: input_data %>
+    <% end %>
+    <div id="<%= feedback_id %>" class="invalid-feedback d-none" data-order-form-target="customAttributeFeedback" data-feedback-for="<%= field_key %>"></div>
+    <% if has_media_parser %>
+      <div id="raw-footage-preview" class="raw-footage-preview mt-3" data-order-form-target="rawFootagePreview" aria-live="polite" aria-atomic="true"></div>
+    <% end %>
+  </div>
+<% end %>

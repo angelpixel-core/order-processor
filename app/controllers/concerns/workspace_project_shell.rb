@@ -137,7 +137,13 @@ module WorkspaceProjectShell
   end
 
   def project_attributes
-    params.require(:project).permit(:name, :raw_footage_url)
+    permitted = params.require(:project).permit(:name, :vertical_key, :raw_footage_url, custom_attributes: {}).to_h
+    if permitted.key?("raw_footage_url")
+      raw_url = permitted.delete("raw_footage_url")
+      permitted["custom_attributes"] ||= {}
+      permitted["custom_attributes"]["source_url"] ||= raw_url
+    end
+    permitted
   end
 
   def parsed_selections
@@ -171,7 +177,14 @@ module WorkspaceProjectShell
   end
 
   def order_form_for(project)
-    Ordering::OrderFormPresenter.new(project:, path: order_path(project))
+    Ordering::OrderFormPresenter.new(project:, path: order_path(project), offer: active_offer_for(project))
+  end
+
+  def active_offer_for(project)
+    return @active_offer if defined?(@active_offer) && @active_offer.present?
+
+    offers = Array(@offers)
+    offers.find { |offer| offer.vertical_key == project&.vertical_key } || offers.first
   end
 
   def process_workspace_action(event:, success_notice:, stale_alert:)
@@ -206,6 +219,8 @@ module WorkspaceProjectShell
   end
 
   def load_offer_catalog
+    @offers = Catalog::Infrastructure::Persistence::OfferRecord.active.order(:id)
+    @active_offer = @offers.find { |offer| offer.key == params[:offer_key] } if params[:offer_key].present?
     result = Catalog::Application::Queries::ListPublicVideoTypes.call(account: workspace_for(:client))
     @offer_catalog = Catalog::OfferCatalogPresenter.new(variants: result.data.fetch(:video_types))
   end
