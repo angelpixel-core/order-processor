@@ -9,6 +9,7 @@ module Notifications
         after_save :broadcast_refresh, if: :should_broadcast_refresh?
 
         belongs_to :account, class_name: "Identity::Domain::Aggregates::Account", foreign_key: :account_id
+        belongs_to :order_record, class_name: "Ordering::Infrastructure::Persistence::Order::OrderRecord", foreign_key: :order_id, optional: true
 
         scope :read, -> { where.not(read_at: nil) }
         scope :unread, -> { where(read_at: nil) }
@@ -26,6 +27,10 @@ module Notifications
 
         def recipient
           account
+        end
+
+        def project
+          order_record
         end
 
         def self.broadcast_refresh_for(recipient, notification: nil)

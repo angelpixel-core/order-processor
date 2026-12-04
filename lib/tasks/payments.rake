@@ -63,11 +63,11 @@ def resolved_payment_from_env
   explicit_payment_id = ENV["PAYMENT_ID"].presence
   return Payments::Domain::Aggregates::Payment.find(explicit_payment_id) if explicit_payment_id.present?
 
-  project_id = ENV["PROJECT_ID"].presence
-  if project_id.present?
-    project = Project.find(project_id)
-    payment = project.active_payment || project.payments.order(created_at: :desc).first
-    abort "Project #{project_id} has no payment" unless payment.present?
+  order_id = ENV["ORDER_ID"].presence || ENV["PROJECT_ID"].presence
+  if order_id.present?
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.find(order_id)
+    payment = order.active_payment || order.payments.order(created_at: :desc).first
+    abort "Order #{order_id} has no payment" unless payment.present?
     return payment
   end
 

@@ -3,8 +3,8 @@ let refreshPromise = null
 export function shouldSuppressNotificationToast(data) {
   if (data?.kind !== "comment_created") return false
 
-  const currentProjectId = document.querySelector("[data-order-id]")?.dataset.orderId
-  return Boolean(currentProjectId && String(data.project_id) === String(currentProjectId))
+  const currentOrderId = document.querySelector("[data-order-id]")?.dataset.orderId
+  return Boolean(currentOrderId && String(data.order_id ?? data.project_id) === String(currentOrderId))
 }
 
 export async function refreshWorkspaceNotifications({ panelSelector, dropdownSelector, badgeSelector, menuListSelector, tableBodySelector, force = false }) {

@@ -14,7 +14,6 @@ module Ordering
           has_many :order_line_records, class_name: "Ordering::Infrastructure::Persistence::Order::OrderLineRecord", foreign_key: :order_id, dependent: :destroy, inverse_of: :order_record
           has_many :payments, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentRecord", foreign_key: :order_id, primary_key: :id, dependent: :destroy
           has_many :comments, class_name: "Ordering::Infrastructure::Persistence::Order::CommentRecord", foreign_key: :order_id, dependent: :destroy, inverse_of: :order_record
-          has_many :notifications, class_name: "Notifications::Infrastructure::Persistence::NotificationRecord", foreign_key: :order_id, dependent: :destroy
 
           after_update_commit :broadcast_status_badge
 

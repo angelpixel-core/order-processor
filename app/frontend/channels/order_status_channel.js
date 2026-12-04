@@ -9,7 +9,7 @@ export function subscribeToOrderStatus(consumer) {
     if (!orderId) return null
 
     return consumer.subscriptions.create(
-      { channel: "OrderStatusChannel", project_id: orderId },
+      { channel: "OrderStatusChannel", order_id: orderId },
       {
         connected() {
           document.documentElement.dataset.orderStatusConnected = "true"

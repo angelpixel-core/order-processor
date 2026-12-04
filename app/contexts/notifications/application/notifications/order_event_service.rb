@@ -12,7 +12,9 @@ module Notifications
         end
 
         def call
-          project.notifications.unread.update_all(read_at: Time.current) if event_type == :project_accepted
+          if event_type == :project_accepted
+            ::Notifications::Infrastructure::Persistence::NotificationRecord.where(order_id: project.id).unread.update_all(read_at: Time.current)
+          end
 
           notifications_service.call(
             notification_writer: -> { create_notification! },

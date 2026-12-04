@@ -3,7 +3,7 @@ module Notifications
     queue_as :default
 
     def perform(order_id)
-      order = Order.find_by(id: order_id)
+      order = Ordering::Infrastructure::Persistence::Order::OrderRecord.find_by(id: order_id)
       return unless order
 
       Notifications::Application::Notifications::OrderEventService.call(

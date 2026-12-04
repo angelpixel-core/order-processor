@@ -7,7 +7,7 @@ export function subscribeToOrderComments(consumer) {
   if (!orderId || !orderCommentsHost) return null
 
   return consumer.subscriptions.create(
-    { channel: "OrderCommentsChannel", project_id: orderId },
+    { channel: "OrderCommentsChannel", order_id: orderId },
     {
       connected() {
         document.documentElement.dataset.orderCommentsConnected = "true"
