@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Catalog
   module Application
     module DTOs
@@ -12,7 +14,7 @@ module Catalog
             name: offer_variant.name,
             description: offer_variant.description,
             price_cents: offer_variant.price_cents,
-            output_format: offer_variant.output_format
+            output_format: offer_variant.respond_to?(:output_format) ? offer_variant.output_format : offer_variant.metadata&.dig("output_format")
           )
         end
       end
