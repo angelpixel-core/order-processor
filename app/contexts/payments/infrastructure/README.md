@@ -1,13 +1,16 @@
-# Payments Adapters
+# Payments Infrastructure
 
-Payments adapters connect the bounded context to the outside world.
+Payments infrastructure connects the bounded context to external providers, dependency injection, and ActiveRecord persistence.
 
 ## Contents
 
-- `inbound/` - external events and requests.
-- `outbound/` - mailers, gateways, webhook simulators, and persistence adapters.
+- `di/` - `dry-system` dependency container configuration.
+- `inbound/` - external webhook event processors and handlers.
+- `outbound/` - payment gateways and webhook simulators.
+- `persistence/` - ActiveRecord `*Record` models, bidirectional mappers, and repositories.
 
 ## Rule
 
 - If payments receives it, it is inbound.
 - If payments calls it, it is outbound.
+- Persistence records and mappers stay isolated in `persistence/`.

@@ -1,27 +1,25 @@
-# Video Project Submission App
+# SaaS Order Processor
 
-Rails application for collecting video editing orders, simulating checkout, and coordinating fulfillment between a client workspace and a project-manager workspace.
+Modular, multi-tenant Rails platform (`angelpixel-core/order-processor`) for creating, orchestrating, and fulfilling orders across client and operator workspaces.
 
 ## Overview
 
-The public UI is order-centric: clients create a draft, choose from a catalog of video editing offers, attach raw footage, and submit the order through a simulated payment step. PMs review assigned orders, move them through fulfillment states, and handle refund actions. Payment processing is intentionally isolated behind a fake provider and webhook-driven workflow so the domain can evolve without binding the app to a real gateway too early.
-
-The current codebase still keeps some legacy persistence names, most notably the `projects` table behind the `Order` model, while the UI and higher-level workflows speak in terms of orders.
+The platform provides an order-centric workflow: clients create a draft, select offers and variants from a configurable catalog, attach order inputs/references, and submit the order through a payment step. Operators/PMs review assigned orders, drive fulfillment states, and manage refund workflows. Payment processing is isolated behind a provider/webhook pipeline so the domain remains decoupled from specific gateways.
 
 ## Product Workflows
 
 ### Customer Workflow
 
 - Create a draft order from `/orders/new`.
-- Choose offers from the catalog and build a cart.
-- Provide an order name and raw footage URL.
-- Review the simulated payment step and submit the order.
+- Choose offers and variants from the catalog and build a cart.
+- Provide an order name and vertical-specific order details/inputs.
+- Review the payment step and submit the order.
 - Inspect order detail pages, payment history, comments, notifications, and profile data.
 - Mark notifications as read.
 
-### PM Workflow
+### Operator / PM Workflow
 
-- Review the PM workspace order table on `/orders`.
+- Review the operator workspace order table on `/orders`.
 - Sort, page, and inspect assigned orders.
 - Accept, cancel, complete, or reopen orders.
 - Request, approve, or reject refunds.
@@ -29,7 +27,7 @@ The current codebase still keeps some legacy persistence names, most notably the
 
 ### Payment Workflow
 
-- Create a payment against an order using the `fake` provider.
+- Create a payment against an order using the configured provider (`fake` / payment sandbox).
 - Persist payment attempts, method references, webhook events, refund requests, and notification intents.
 - Ingest signed payment webhooks at `POST /payments/webhooks/:provider/events`.
 - Generate invoices after successful payment and store them through Active Storage.
@@ -39,25 +37,33 @@ Operational payment docs are indexed in [`docs/payments.md`](docs/payments.md).
 
 ## Architecture
 
-The application is organized as a modular Rails codebase with Packwerk dependency enforcement.
+The application is organized as a modular Rails codebase with Packwerk dependency enforcement and three strict internal layers (`domain/`, `application/`, `infrastructure/`) per bounded context under `app/contexts/`.
 
-- `identity` owns users, accounts, memberships, and workspace resolution.
+- `identity` owns accounts, memberships, tenants, and workspace/IdP resolution.
 - `catalog` owns offers, variants, and offer-item assignments.
-- `ordering` owns the order read model and listing/query workflows.
+- `ordering` owns order creation, draft/submission commands, read models, and listing/query workflows.
 - `fulfillment` owns order lifecycle actions such as accept, cancel, complete, and reopen.
 - `capacity` tracks capacity reservations tied to orders.
-- `payments` owns payment creation, webhook ingestion, attempts, refunds, and provider gateways.
+- `payments` owns payment aggregates (pure Ruby POPOs), webhook ingestion, attempts, refunds, persistence mappers, and provider gateways.
 - `billing` owns invoice issuance, tax integration, and invoice persistence.
 - `notifications` owns delivery channels and dispatch orchestration.
-- `shared` contains common building blocks.
+- `app/shared_kernel/` contains common building blocks (`Core::Result`, `Features`, DI root).
 
-Dependency direction is explicit in each `package.yml`. Domain and application code are separated from persistence and integration adapters, and the billing and payments route maps document the intended boundaries inside those contexts.
+Dependency direction is explicit in each `package.yml`. Domain and application code are separated from persistence and integration infrastructure, while Rails interface concerns (`controllers/`, `views/`, `presenters/`, `jobs/`, `mailers/`, `channels/`) are segmented by `<context>` at the edge.
 
 ## Project Structure
 
 ```text
 .
 ├── app/
+│   ├── contexts/       # Bounded contexts (domain, application, infrastructure)
+│   ├── shared_kernel/  # Cross-context shared primitives and root DI
+│   ├── controllers/    # Rails HTTP edge grouped by <context>
+│   ├── views/          # ERB templates grouped by <context>
+│   ├── presenters/     # View presenters grouped by <context>
+│   ├── jobs/           # ActiveJob workers grouped by <context>
+│   ├── mailers/        # ActionMailer mailers grouped by <context>
+│   └── channels/       # ActionCable channels grouped by <context>
 ├── bin/
 ├── config/
 ├── db/
@@ -72,24 +78,25 @@ Dependency direction is explicit in each `package.yml`. Domain and application c
 └── vite.config.ts
 ```
 
-- `app/domains/` contains the modular domain boundaries.
-- `app/controllers/`, `app/views/`, and `app/services/` hold the Rails edge and orchestration code.
+- `app/contexts/` contains the bounded contexts (`domain/`, `application/`, `infrastructure/`).
+- `app/shared_kernel/` holds shared primitives (`Core::Result`, `Features`).
+- `app/controllers/`, `app/views/`, `app/presenters/`, `app/jobs/`, `app/mailers/`, and `app/channels/` hold the Rails interface layer grouped by context.
 - `db/data/` contains required bootstrap data migrations.
 - `env/` stores environment templates for app, DB, and stack values.
-- `ops/` contains Docker, scripts, and Render/Terraform infrastructure.
+- `ops/` contains Docker Compose, containers, scripts, and cloud infrastructure (`ops/infra/`).
 - `docs/` holds work items, operational runbooks, and architecture notes.
 
 ## Tech Stack
 
 - Ruby 4.0.3
-- Rails 8.1.3.1
+- Rails 8.1.4
 - Node.js 20.19.0
 - Vite 8
 - MySQL for local and test environments
-- PostgreSQL for QA, staging, and production on Render
+- PostgreSQL for QA, staging, and production environments
 - Solid Queue, Solid Cable, and Solid Cache
 - Docker Compose for the local stack
-- Terraform for Render infrastructure
+- Terraform + Kubernetes + AWS / Floci (planned in Work Item 065)
 
 ## Getting Started
 
@@ -141,11 +148,11 @@ This guide walks through the full order lifecycle from creation to delivery, exp
 
 ### Order Lifecycle States
 
-1. **`draft`**: Client customizes editing selections and attaches raw footage (`/orders/new` -> `/orders/:id/edit`).
+1. **`draft`**: Client customizes catalog selections and attaches vertical/order inputs (`/orders/new` -> `/orders/:id/edit`).
 2. **`pending`**: Client submits the order with simulated payment details. Payment intent is created in `processing`.
-3. **`paid`**: Asynchronous payment confirmation webhook is ingested (`payment.succeeded`). Order unlocks for PM fulfillment.
-4. **`in_progress`**: PM/Editor reviews the paid order and clicks **"Aceptar orden"**. The project enters production.
-5. **`completed`**: PM/Editor delivers final video assets and clicks **"Marcar como completado"**.
+3. **`paid`**: Asynchronous payment confirmation webhook is ingested (`payment.succeeded`). Order unlocks for operator fulfillment.
+4. **`in_progress`**: Operator/PM reviews the paid order and clicks **"Aceptar orden"**. Fulfillment starts.
+5. **`completed`**: Operator/PM completes fulfillment and clicks **"Marcar como completado"**.
 
 ---
 
@@ -163,8 +170,8 @@ Open `http://localhost:20001` in your browser. (Email notifications can be previ
 
 1. Ensure the top navbar role switcher is set to **Client**.
 2. Click **"New Order"** or navigate to `/orders/new`.
-3. Choose editing packages from the catalog (e.g. Social Clips, Highlights).
-4. Enter an **Order Name** and paste a **Raw Footage URL** (e.g. cloud storage or Vimeo link).
+3. Choose offers/packages from the catalog.
+4. Enter an **Order Name** and the required order details/inputs for the selected catalog profile.
 5. Click **"Proceed to Payment"** to open the interactive 3D payment card modal.
 6. Enter credit card details (you can interact with the card or flip it to view/enter CVC) and click **"Pagar orden"**.
 7. The order is submitted and appears in the orders list with status **Pending** and payment badge **"Pago en proceso"**.
@@ -186,19 +193,19 @@ Because real-world payment gateways (and the sandbox) process transactions async
   ```
   *(Replace `<id>` with the numerical order ID, e.g. `PROJECT_ID=1`)*.
 
-#### 4. Accept the Order (Project Manager Role)
+#### 4. Accept the Order (Operator / PM Role)
 
 1. In the top navbar, switch the role to **PM**.
-2. Navigate to the PM Workspace orders table at `/orders`.
+2. Navigate to the Operator Workspace orders table at `/orders`.
 3. Open the order detail page (`/orders/:id`).
 4. Notice that now that the payment is confirmed, the **"Aceptar orden"** button is unlocked.
 5. Click **"Aceptar orden"** -> the order transitions to **`In Progress`** (`in_progress`).
 
-#### 5. Production & Final Delivery (Editor Role)
+#### 5. Fulfillment & Final Delivery
 
-1. The editor downloads the footage from the **Raw footage** link.
-2. The team can exchange notes and timestamps using the **Comments** thread on the order page.
-3. Once editing and asset delivery are finished, the PM clicks **"Marcar como completado"**.
+1. The operator reviews the submitted order details and attached inputs.
+2. The team can exchange notes using the **Comments** thread on the order page.
+3. Once fulfillment is finished, the operator clicks **"Marcar como completado"**.
 4. The order status updates to **`Completed`** (`completed`).
 
 ---
@@ -253,6 +260,9 @@ Useful variables include:
 - `AWS_SECRET_ACCESS_KEY`
 - `AWS_REGION`
 - `AWS_BUCKET`
+- `AWS_ENDPOINT`
+- `IDENTITY_SERVICE_BASE_URL`
+- `K8S_NAMESPACE`
 - `SMTP_ADDRESS`
 - `SMTP_PORT`
 - `SMTP_USER_NAME`
@@ -290,23 +300,24 @@ The `ops/` directory keeps operational concerns isolated from the app code:
 - `ops/compose/` for the local Docker Compose stack
 - `ops/containers/` for multi-stage container builds and runtime entrypoints
 - `ops/scripts/` for shell wrappers used by `make`
-- `ops/infra/render/` for Render and Terraform infrastructure
+- `ops/infra/` for Terraform cloud infrastructure (migrating from legacy Render to AWS + Kubernetes + Floci in Work Item 065)
 
-Render is modeled as separate environment stacks:
+Environments map to branches as follows:
 
 - `qa` uses the `development` branch
 - `staging` uses the `development` branch
 - `prod` uses the `main` branch
-
-The Render web services build with `bundle install && npm ci && bundle exec vite build` and start with Puma. QA runs jobs in-process; worker modules are defined in the environment stacks and enabled where configured. DNS/TLS is scaffolded but not yet implemented.
 
 ## Current Status
 
 - The customer and PM order flows are implemented.
 - Payments are wired through the `fake` provider and signed webhook simulation.
 - Invoices are generated and persisted after successful payments.
-- The app still carries some legacy naming at the persistence layer (`projects` behind `Order`).
-- Render/Terraform infrastructure is scaffolded, but custom domain DNS/TLS remains a placeholder.
+- Ongoing roadmap ([`docs/work-items/index.md`](docs/work-items/index.md)):
+  - **062**: Rebranding to SaaS Order Processor & env/Makefile/README sanitization.
+  - **063**: Clean DB baseline squash, industry-agnostic order core, and pluggable vertical schemas.
+  - **064**: External `identity-service` OIDC/OAuth2 & Ruby SDK integration.
+  - **065**: AWS Terraform + Kubernetes + Floci local cloud emulation replacing Render.
 
 ## Notes
 

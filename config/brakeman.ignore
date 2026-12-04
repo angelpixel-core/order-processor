@@ -1,0 +1,15 @@
+{
+  "ignored_warnings": [
+    {
+      "warning_type": "Remote Code Execution",
+      "warning_code": 130,
+      "fingerprint": "b2ef9ca037e09c20a8a7b7aec14bd62b16fb830e3723adf3b6936529ed347bde",
+      "check_name": "Ruby2Shell",
+      "file": ".ruby-version",
+      "line": 1,
+      "note": "Temporary ignore until Ruby 4.0.10+ is available in ruby-build, setup-ruby, and official ruby:4.0-alpine images."
+    }
+  ],
+  "updated": "2026-12-04 15:50:00 -0300",
+  "brakeman_version": "8.1.1"
+}
