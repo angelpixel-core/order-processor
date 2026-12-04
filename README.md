@@ -302,11 +302,10 @@ The `ops/` directory keeps operational concerns isolated from the app code:
 - `ops/scripts/` for shell wrappers used by `make`
 - `ops/infra/` for Terraform cloud infrastructure (migrating from legacy Render to AWS + Kubernetes + Floci in Work Item 065)
 
-Environments map to branches as follows:
+Branching & release model (Trunk-Based Development):
 
-- `qa` uses the `development` branch
-- `staging` uses the `development` branch
-- `prod` uses the `main` branch
+- All `work-items/*` branches open Pull Requests directly against `main` and merge via **Squash & Merge**.
+- `qa` and `staging` track `main`; `prod` deploys from tagged releases (`v*`) on `main`.
 
 ## Current Status
 
