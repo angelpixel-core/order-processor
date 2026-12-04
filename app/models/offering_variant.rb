@@ -1,2 +1,0 @@
-class OfferingVariant < OfferVariant
-end
