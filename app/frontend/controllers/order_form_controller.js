@@ -17,6 +17,8 @@ export default class extends Controller {
   static targets = [
     "form",
     "name",
+    "customAttribute",
+    "customAttributeFeedback",
     "rawFootageUrl",
     "rawFootageUrlFeedback",
     "rawFootagePreview",
@@ -49,7 +51,8 @@ export default class extends Controller {
     this.modal = this.hasPaymentModalTarget
       ? new Modal(this.paymentModalTarget)
       : null;
-    this.projectId = this.element.dataset.projectId;
+    this.orderId = this.element.dataset.orderId || this.element.dataset.projectId;
+    this.projectId = this.orderId;
     this.autosaveTimer = null;
     this.finalizeTimer = null;
     this.suspendAutosave = false;
@@ -58,6 +61,7 @@ export default class extends Controller {
     this.paymentValidationAttempted = false;
     this.paymentDetailsAreValid = false;
     this.rawFootageUrlIsValid = true;
+    this.customAttributesAreValid = true;
     this.lastRawFootagePreviewSignature = null;
     this.cart = this.loadDraftState();
     this.restoreInputs();
@@ -119,7 +123,8 @@ export default class extends Controller {
 
   syncFields(event) {
     const target = event?.target;
-    const isProjectField = !target || target === this.nameTarget || target === this.rawFootageUrlTarget;
+    const isCustomAttr = target && this.customAttributeTargets.includes(target);
+    const isProjectField = !target || target === this.nameTarget || isCustomAttr || (this.hasRawFootageUrlTarget && target === this.rawFootageUrlTarget);
     const isPaymentField =
       !target ||
       target === this.paymentNameTarget ||
@@ -128,16 +133,23 @@ export default class extends Controller {
       target === this.paymentCardExpiryTarget ||
       target === this.paymentCardCvcTarget;
 
-    if (target === this.nameTarget || !target) this.cart.name = this.nameTarget.value;
-    if (target === this.rawFootageUrlTarget || !target)
+    if ((target === this.nameTarget || !target) && this.hasNameTarget) this.cart.name = this.nameTarget.value;
+    if (isCustomAttr && target.dataset.fieldKey) {
+      this.cart.customAttributes = this.cart.customAttributes || {};
+      this.cart.customAttributes[target.dataset.fieldKey] = target.value;
+    }
+    if (this.hasRawFootageUrlTarget && (target === this.rawFootageUrlTarget || !target)) {
       this.cart.rawFootageUrl = this.rawFootageUrlTarget.value;
+    }
     if (target === this.paymentNameTarget || !target)
       this.cart.paymentName = this.paymentNameTarget.value;
     if (target === this.paymentEmailTarget || !target)
       this.cart.paymentEmail = this.paymentEmailTarget.value;
 
     if (isPaymentField) this.normalizePaymentInputs();
-    if (target === this.rawFootageUrlTarget || !target) this.validateRawFootageUrl();
+    if (isCustomAttr || (this.hasRawFootageUrlTarget && target === this.rawFootageUrlTarget) || !target) {
+      this.validateCustomAttributes();
+    }
     if (isPaymentField) this.validatePaymentFields();
 
     if (isProjectField) {
@@ -254,15 +266,23 @@ export default class extends Controller {
   }
 
   restoreInputs() {
-    this.nameTarget.value = this.cart.name || this.nameTarget.value;
-    this.rawFootageUrlTarget.value =
-      this.cart.rawFootageUrl || this.rawFootageUrlTarget.value;
+    if (this.hasNameTarget) this.nameTarget.value = this.cart.name || this.nameTarget.value;
+    this.customAttributeTargets.forEach((input) => {
+      const key = input.dataset.fieldKey;
+      if (key && this.cart.customAttributes?.[key] !== undefined) {
+        input.value = this.cart.customAttributes[key] || input.value;
+      }
+    });
+    if (this.hasRawFootageUrlTarget) {
+      this.rawFootageUrlTarget.value =
+        this.cart.rawFootageUrl || this.rawFootageUrlTarget.value;
+    }
     this.paymentNameTarget.value =
       this.cart.paymentName || this.paymentNameTarget.value;
     this.paymentEmailTarget.value =
       this.cart.paymentEmail || this.paymentEmailTarget.value;
     this.normalizePaymentInputs();
-    this.validateRawFootageUrl();
+    this.validateCustomAttributes();
     this.validatePaymentFields();
     this.updatePaymentCardPreview();
     this.renderCart();
@@ -273,17 +293,23 @@ export default class extends Controller {
     const fallback = {
       name: "",
       rawFootageUrl: "",
+      customAttributes: {},
       paymentName: "",
       paymentEmail: "",
       items: [],
     };
     const rawSelections = this.selectionsJsonTarget?.value;
+    const customAttributes = {};
+    this.customAttributeTargets.forEach((input) => {
+      if (input.dataset.fieldKey) customAttributes[input.dataset.fieldKey] = input.value || "";
+    });
 
     try {
       return {
         ...fallback,
-        name: this.nameTarget?.value || "",
-        rawFootageUrl: this.rawFootageUrlTarget?.value || "",
+        name: this.hasNameTarget ? this.nameTarget.value || "" : "",
+        rawFootageUrl: this.hasRawFootageUrlTarget ? this.rawFootageUrlTarget.value || "" : "",
+        customAttributes,
         paymentName: this.paymentNameTarget?.value || "",
         paymentEmail: this.paymentEmailTarget?.value || "",
         items: rawSelections
@@ -340,7 +366,7 @@ export default class extends Controller {
   }
 
   scheduleAutosave() {
-    if (!this.projectId || this.suspendAutosave) return;
+    if (!this.orderId || this.suspendAutosave) return;
 
     window.clearTimeout(this.autosaveTimer);
     this.autosaveTimer = window.setTimeout(() => {
@@ -349,7 +375,7 @@ export default class extends Controller {
   }
 
   autosave() {
-    if (!this.projectId) return;
+    if (!this.orderId) return;
 
     const formData = new FormData(this.formTarget);
     formData.set(
@@ -365,7 +391,7 @@ export default class extends Controller {
 
     const token = document.querySelector('meta[name="csrf-token"]')?.content;
 
-    fetch(`/projects/${this.projectId}`, {
+    fetch(`/orders/${this.orderId}`, {
       method: "PATCH",
       headers: {
         Accept: "text/html",
@@ -400,38 +426,53 @@ export default class extends Controller {
     }
   }
 
-  validateRawFootageUrl() {
-    const value = (this.rawFootageUrlTarget.value || "").trim();
+  validateCustomAttributes() {
+    let allValid = true;
 
-    if (value === "") {
-      this.rawFootageUrlIsValid = true;
-      this.setRawFootageUrlFeedback("");
-      this.setRawFootageUrlState(null);
-      this.updateReviewButtonState();
-      return true;
-    }
+    this.customAttributeTargets.forEach((input) => {
+      const value = (input.value || "").trim();
+      const fieldType = input.dataset.fieldType || "text";
+      const fieldKey = input.dataset.fieldKey;
+      const feedback = this.customAttributeFeedbackTargets.find((el) => el.dataset.feedbackFor === fieldKey);
 
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(value);
-    } catch {
-      parsedUrl = null;
-    }
+      if (fieldType === "url" && value !== "") {
+        let parsedUrl;
+        try {
+          parsedUrl = new URL(value);
+        } catch {
+          parsedUrl = null;
+        }
+        const isValid = Boolean(parsedUrl && parsedUrl.protocol === "https:");
+        input.classList.remove("is-valid", "is-invalid");
+        input.classList.add(isValid ? "is-valid" : "is-invalid");
+        if (feedback) {
+          feedback.textContent = isValid ? "" : "Please use a valid https:// URL.";
+          feedback.classList.toggle("d-none", isValid);
+        }
+        if (this.hasRawFootageUrlTarget && input === this.rawFootageUrlTarget) {
+          this.rawFootageUrlIsValid = isValid;
+        }
+        if (!isValid) allValid = false;
+      } else {
+        input.classList.remove("is-valid", "is-invalid");
+        if (feedback) {
+          feedback.textContent = "";
+          feedback.classList.add("d-none");
+        }
+        if (this.hasRawFootageUrlTarget && input === this.rawFootageUrlTarget) {
+          this.rawFootageUrlIsValid = true;
+        }
+      }
+    });
 
-    const isValid = Boolean(parsedUrl && parsedUrl.protocol === "https:");
-    this.rawFootageUrlIsValid = isValid;
-
-    if (isValid) {
-      this.setRawFootageUrlFeedback("");
-      this.setRawFootageUrlState(true);
-    } else {
-      this.setRawFootageUrlFeedback("Please use a valid https:// URL.");
-      this.setRawFootageUrlState(false);
-    }
-
+    this.customAttributesAreValid = allValid;
     this.updateReviewButtonState();
-    this.updateRawFootagePreview();
-    return isValid;
+    if (this.hasRawFootageUrlTarget) this.updateRawFootagePreview();
+    return allValid;
+  }
+
+  validateRawFootageUrl() {
+    return this.validateCustomAttributes();
   }
 
   setRawFootageUrlFeedback(message) {
@@ -456,11 +497,14 @@ export default class extends Controller {
 
   canReviewProject() {
     const hasName = (this.nameTarget?.value || "").trim().length > 0;
-    const hasUrl = (this.rawFootageUrlTarget?.value || "").trim().length > 0;
+    const missingRequiredAttr = this.customAttributeTargets.some(
+      (input) => input.dataset.requiredField === "true" && (input.value || "").trim().length === 0,
+    );
 
     return (
       hasName &&
-      hasUrl &&
+      !missingRequiredAttr &&
+      this.customAttributesAreValid &&
       this.rawFootageUrlIsValid &&
       this.cart.items.length > 0
     );
@@ -470,10 +514,15 @@ export default class extends Controller {
     if (this.cart.items.length === 0)
       return "Add at least one offer variant before paying.";
     if ((this.nameTarget?.value || "").trim().length === 0)
-      return "Add a project name before paying.";
-    if ((this.rawFootageUrlTarget?.value || "").trim().length === 0)
-      return "Add a raw footage URL before paying.";
-    if (!this.rawFootageUrlIsValid)
+      return "Add an order name before paying.";
+    const missingField = this.customAttributeTargets.find(
+      (input) => input.dataset.requiredField === "true" && (input.value || "").trim().length === 0,
+    );
+    if (missingField) {
+      const label = missingField.dataset.fieldLabel || "required field";
+      return `Add ${label} before paying.`;
+    }
+    if (!this.customAttributesAreValid || !this.rawFootageUrlIsValid)
       return "Please use a valid https:// URL before paying.";
     return "Complete the required fields before paying.";
   }
