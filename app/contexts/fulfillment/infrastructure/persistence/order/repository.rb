@@ -1,50 +1,71 @@
+# frozen_string_literal: true
+
 module Fulfillment
   module Infrastructure
     module Persistence
       module Order
         class Repository < Fulfillment::Domain::Repositories::Order::Contract
           def find_for_show(id)
-            ::Project.includes(:owner, :participant, comments: :author_account, video_type_selections: :video_type).find(id)
+            Ordering::Infrastructure::Persistence::Order::OrderRecord
+              .includes(:owner, :participant, :order_line_records, comments: :author_account)
+              .find(id)
           end
 
           def find_for_edit(owner, id)
-            owner.projects.includes(video_type_selections: :video_type).find(id)
+            Ordering::Infrastructure::Persistence::Order::OrderRecord
+              .includes(:order_line_records)
+              .where(owner_account_id: owner.id)
+              .find(id)
           end
 
           def find_for_workspace_action(participant, id)
-            participant.projects.find(id)
+            Ordering::Infrastructure::Persistence::Order::OrderRecord
+              .where(participant_account_id: participant.id)
+              .find(id)
           end
 
           def find_or_create_draft_for_owner(owner, participant)
-            owner.projects.draft.order(created_at: :desc).first || owner.projects.create!(participant: participant, status: :draft)
+            Ordering::Infrastructure::Persistence::Order::OrderRecord
+              .where(owner_account_id: owner.id)
+              .draft
+              .order(created_at: :desc)
+              .first ||
+              Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+                owner_account_id: owner.id,
+                participant_account_id: participant.id,
+                status: :draft
+              )
           end
 
           def replace_selections(order, selections)
-            order.video_type_selections.delete_all
+            order.order_line_records.delete_all
 
             selections.each do |selection|
-              order.video_type_selections.create!(
-                video_type_id: resolve_video_type_id(selection),
-                quantity: selection.fetch(:quantity)
+              variant = resolve_offer_variant(selection)
+              quantity = selection.fetch(:quantity).to_i
+              order.order_line_records.create!(
+                offering_snapshot: {
+                  "offer_variant_id" => variant.id,
+                  "offer_id" => variant.offer_id,
+                  "key" => variant.key,
+                  "name" => variant.name,
+                  "description" => variant.description,
+                  "price_cents" => variant.price_cents,
+                  "metadata" => variant.metadata || {}
+                },
+                quantity: quantity,
+                line_total_cents: variant.price_cents * quantity
               )
             end
           end
 
           private
 
-          def resolve_video_type_id(selection)
-            legacy_video_type_id = selection[:video_type_id].presence || selection[:offer_variant_id].presence
-            raise KeyError, "video type id is required" if legacy_video_type_id.blank?
+          def resolve_offer_variant(selection)
+            variant_id = selection[:offer_variant_id].presence || selection[:video_type_id].presence
+            raise KeyError, "offer variant id is required" if variant_id.blank?
 
-            return legacy_video_type_id.to_i if VideoType.exists?(id: legacy_video_type_id)
-
-            offer_variant = OfferVariant.find(legacy_video_type_id)
-            video_type = VideoType.find_or_create_by!(name: offer_variant.name) do |vt|
-              vt.description = offer_variant.description
-              vt.price_cents = offer_variant.price_cents
-              vt.output_format = offer_variant.output_format.presence || "mp4"
-            end
-            video_type.id
+            Catalog::Infrastructure::Persistence::OfferVariantRecord.find(variant_id)
           end
         end
       end
