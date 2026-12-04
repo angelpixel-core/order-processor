@@ -17,7 +17,7 @@ module Ordering
         def call
           return missing_selections_failure if selections.empty?
 
-          normalized_attributes = attributes.to_h.symbolize_keys
+          normalized_attributes = normalize_order_attributes(attributes)
           payment_provider = normalized_attributes.delete(:payment_provider).presence || "fake"
           payment_method_type = normalized_attributes.delete(:payment_method_type).presence || "card"
           payment_gateway = Payments::Application::Gateways.resolve(payment_provider)
@@ -65,9 +65,27 @@ module Ordering
 
         attr_reader :order, :participant, :attributes, :selections, :repository
 
+        def normalize_order_attributes(raw_attrs)
+          attrs = raw_attrs.to_h.symbolize_keys
+          custom_attrs = (attrs.delete(:custom_attributes) || {}).to_h.stringify_keys
+          if attrs.key?(:raw_footage_url)
+            custom_attrs["source_url"] = attrs.delete(:raw_footage_url)
+          end
+          existing_attrs = (order.custom_attributes || {}).stringify_keys
+          attrs[:custom_attributes] = existing_attrs.merge(custom_attrs) if custom_attrs.any?
+          attrs[:vertical_key] ||= inferred_vertical_key
+          attrs
+        end
+
+        def inferred_vertical_key
+          first_variant_id = selections.first&.dig(:offer_variant_id) || selections.first&.dig(:video_type_id)
+          variant = first_variant_id.present? ? Catalog::Infrastructure::Persistence::OfferVariantRecord.includes(:offer).find_by(id: first_variant_id) : nil
+          variant&.offer&.vertical_key || order.vertical_key.presence || "generic"
+        end
+
         def missing_selections_failure
-          order.errors.add(:base, "Add at least one video type")
-          Core::Result::Failure.(message: "Add at least one video type", code: :invalid_record, data: { order_id: order.id })
+          order.errors.add(:base, "Add at least one item")
+          Core::Result::Failure.(message: "Add at least one item", code: :invalid_record, data: { order_id: order.id })
         end
 
         def payment_failure(payment_result)

@@ -46,6 +46,18 @@ module Ordering
           nil
         end
 
+        def vertical_key
+          return order.vertical_key if order.respond_to?(:vertical_key)
+
+          "generic"
+        end
+
+        def custom_attributes
+          return order.custom_attributes if order.respond_to?(:custom_attributes)
+
+          {}
+        end
+
         def total_cents
           return order.total_cents if order.respond_to?(:total_cents)
           return order.total_budget_cents if order.respond_to?(:total_budget_cents)

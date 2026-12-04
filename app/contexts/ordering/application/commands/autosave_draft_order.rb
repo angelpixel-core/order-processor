@@ -17,7 +17,7 @@ module Ordering
         def call
           order.class.transaction do
             order.with_lock do
-              order.assign_attributes(attributes)
+              order.assign_attributes(normalized_attributes)
               order.participant ||= participant
               order.status = :draft
               order.save!
@@ -34,6 +34,17 @@ module Ordering
         private
 
         attr_reader :order, :participant, :attributes, :selections, :repository
+
+        def normalized_attributes
+          attrs = attributes.to_h.symbolize_keys
+          custom_attrs = (attrs.delete(:custom_attributes) || {}).to_h.stringify_keys
+          if attrs.key?(:raw_footage_url)
+            custom_attrs["source_url"] = attrs.delete(:raw_footage_url)
+          end
+          existing_attrs = (order.custom_attributes || {}).stringify_keys
+          attrs[:custom_attributes] = existing_attrs.merge(custom_attrs) if custom_attrs.any?
+          attrs
+        end
       end
     end
   end

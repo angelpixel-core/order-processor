@@ -15,6 +15,7 @@ module Ordering
           has_many :payments, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentRecord", foreign_key: :order_id, primary_key: :id, dependent: :destroy
           has_many :comments, class_name: "Ordering::Infrastructure::Persistence::Order::CommentRecord", foreign_key: :order_id, dependent: :destroy, inverse_of: :order_record
 
+          before_validation :enrich_vertical_metadata
           after_update_commit :broadcast_status_badge
 
           scope :for_budget_summary, lambda {
@@ -55,6 +56,8 @@ module Ordering
           end
 
           validates :name, presence: true, if: :submitted?
+          validates :vertical_key, presence: true
+          validate :validate_custom_attributes_against_schema
 
           def self.broadcast_status_badge_for(order_id)
             find_by(id: order_id)&.broadcast_status_badge!
@@ -207,7 +210,22 @@ module Ordering
           end
 
           def custom_attributes_hash
-            custom_attributes.presence || {}
+            (custom_attributes.presence || {}).stringify_keys
+          end
+
+          def vertical_schema
+            offer = offer_variants.first&.offer
+            Catalog::Domain::Verticals::SchemaRegistry.schema_for(vertical_key: vertical_key, offer: offer)
+          end
+
+          def sync_order_listing!
+            self
+          end
+
+          def raw_footage_url=(value)
+            attrs = custom_attributes_hash.dup
+            attrs["source_url"] = value
+            self.custom_attributes = attrs
           end
 
           def raw_footage_url
@@ -272,6 +290,29 @@ module Ordering
           end
 
           private
+
+          def enrich_vertical_metadata
+            return unless vertical_key == "media_editing"
+
+            source_url = custom_attributes_hash["source_url"].to_s.strip
+            return if source_url.blank?
+
+            extracted = Parsers::Verticals::MediaEditing::UrlMetadataParser.extract(source_url)
+            attrs = custom_attributes_hash.dup
+            attrs["media_metadata"] = extracted.presence
+            self.custom_attributes = attrs
+          end
+
+          def validate_custom_attributes_against_schema
+            result = Catalog::Domain::Services::CustomAttributesValidator.validate(
+              attributes: custom_attributes_hash,
+              schema: vertical_schema,
+              strict: submitted?
+            )
+            return if result.success?
+
+            Array(result.data[:errors]).each { |msg| errors.add(:base, msg) }
+          end
 
           def broadcast_status_badge
             return unless previous_changes.key?("status")

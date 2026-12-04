@@ -6,7 +6,6 @@ module Payments
           self.table_name = "payments"
 
           validates :order_id, presence: true
-          validates :status, presence: true, inclusion: { in: STATUSES }
           has_one_attached :invoice_document
           has_many :payment_attempts, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord", foreign_key: :payment_id, dependent: :destroy
           has_one :payment_method_reference, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentMethodReferenceRecord", foreign_key: :payment_id, dependent: :destroy

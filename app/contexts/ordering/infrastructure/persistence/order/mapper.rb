@@ -10,6 +10,8 @@ module Ordering
             Ordering::Domain::Aggregates::Order.new(
               id: record.id,
               uid: record.uid,
+              vertical_key: record.vertical_key,
+              custom_attributes: custom_attrs,
               customer_snapshot: record.customer_snapshot,
               line_items: record.order_line_records.map do |line_record|
                 {
@@ -30,6 +32,8 @@ module Ordering
 
           def write(order, record)
             record.uid = order.uid&.to_s
+            record.vertical_key = order.vertical_key.to_s.presence || "generic"
+            record.custom_attributes = (record.custom_attributes.presence || {}).merge(order.custom_attributes || {})
             record.customer_snapshot = order.customer_snapshot&.to_h
             record.status = order.status.to_s
             record.payment_status = order.payment_status.to_s
