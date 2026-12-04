@@ -1,27 +1,25 @@
-# Video Project Submission App
+# SaaS Order Processor
 
-Rails application for collecting video editing orders, simulating checkout, and coordinating fulfillment between a client workspace and a project-manager workspace.
+Modular, multi-tenant Rails platform (`angelpixel-core/order-processor`) for creating, orchestrating, and fulfilling orders across client and operator workspaces.
 
 ## Overview
 
-The public UI is order-centric: clients create a draft, choose from a catalog of video editing offers, attach raw footage, and submit the order through a simulated payment step. PMs review assigned orders, move them through fulfillment states, and handle refund actions. Payment processing is intentionally isolated behind a fake provider and webhook-driven workflow so the domain can evolve without binding the app to a real gateway too early.
-
-The current codebase still keeps some legacy persistence names, most notably the `projects` table behind the `Order` model, while the UI and higher-level workflows speak in terms of orders.
+The platform provides an order-centric workflow: clients create a draft, select offers and variants from a configurable catalog, attach order inputs/references, and submit the order through a payment step. Operators/PMs review assigned orders, drive fulfillment states, and manage refund workflows. Payment processing is isolated behind a provider/webhook pipeline so the domain remains decoupled from specific gateways.
 
 ## Product Workflows
 
 ### Customer Workflow
 
 - Create a draft order from `/orders/new`.
-- Choose offers from the catalog and build a cart.
-- Provide an order name and raw footage URL.
-- Review the simulated payment step and submit the order.
+- Choose offers and variants from the catalog and build a cart.
+- Provide an order name and vertical-specific order details/inputs.
+- Review the payment step and submit the order.
 - Inspect order detail pages, payment history, comments, notifications, and profile data.
 - Mark notifications as read.
 
-### PM Workflow
+### Operator / PM Workflow
 
-- Review the PM workspace order table on `/orders`.
+- Review the operator workspace order table on `/orders`.
 - Sort, page, and inspect assigned orders.
 - Accept, cancel, complete, or reopen orders.
 - Request, approve, or reject refunds.
@@ -29,7 +27,7 @@ The current codebase still keeps some legacy persistence names, most notably the
 
 ### Payment Workflow
 
-- Create a payment against an order using the `fake` provider.
+- Create a payment against an order using the configured provider (`fake` / payment sandbox).
 - Persist payment attempts, method references, webhook events, refund requests, and notification intents.
 - Ingest signed payment webhooks at `POST /payments/webhooks/:provider/events`.
 - Generate invoices after successful payment and store them through Active Storage.
