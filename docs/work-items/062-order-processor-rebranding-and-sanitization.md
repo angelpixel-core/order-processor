@@ -49,5 +49,5 @@ title: SaaS Order Processor Rebranding, Env/Makefile Sanitization & README Clean
 ## Validation
 
 - [x] `bin/rubocop`, `bin/rails zeitwerk:check`, `bundle exec packwerk check`, and `bin/bundler-audit check` pass with 0 offenses/vulnerabilities (`bin/brakeman` returned exit code 5 due to `8.1.0 < 8.1.1` latest-version check).
-- [ ] `make test/unit` and `make test/integration` (blocked locally while Docker Desktop daemon is stopped; verified in CI on PR).
-- [x] `ops/compose/compose.yml` YAML syntax and POSIX shell syntax (`ops/scripts/secrets.sh`, `ops/scripts/test.sh`, `001-bootstrap.sh`) pass cleanly.
+- [x] `make test/unit` (246 examples, 0 failures) and `make test/integration` (57 examples, 0 failures, 8 pending) pass in Docker.
+- [x] `make stack/config` and POSIX shell syntax (`ops/scripts/secrets.sh`, `ops/scripts/test.sh`, `001-bootstrap.sh`) pass cleanly.
