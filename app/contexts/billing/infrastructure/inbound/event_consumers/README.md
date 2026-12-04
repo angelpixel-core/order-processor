@@ -1,6 +1,6 @@
 # Billing Event Consumers
 
-Event consumers are inbound adapters that react to domain or integration events.
+Event consumers are inbound handlers that react to domain or integration events.
 
 Current consumer:
 

@@ -1,6 +1,6 @@
-# Billing Inbound Adapters
+# Billing Inbound Infrastructure
 
-Inbound adapters receive external input and hand it to billing use cases.
+Inbound infrastructure receives external input and hands it to billing use cases.
 
 ## Future / Allowed Shapes
 
@@ -13,4 +13,4 @@ Inbound adapters receive external input and hand it to billing use cases.
 
 ## Rule
 
-- Inbound adapters translate external protocol details into application calls.
+- Inbound infrastructure translates external protocol details into application calls.
