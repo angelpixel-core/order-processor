@@ -1,10 +1,11 @@
-# Payments Persistence Adapters
+# Payments Persistence
 
 Current subtree:
 
 - `payment/`
+- `refund/`
 - `webhook/`
 
 ## Rule
 
-- Persistence adapters isolate Active Record or storage access from application code.
+- Persistence records, mappers, and repositories isolate Active Record and storage access from domain/application code.
