@@ -278,8 +278,20 @@ Payments docs are centralized at [Payments Index](../payments.md).
 
 ## 61
 
-- [ ] [CI Workflow Main Branch Pull Request Trigger](./061-ci-main-branch-trigger.md)
+- [x] [CI Workflow Main Branch Pull Request Trigger](./061-ci-main-branch-trigger.md)
 
+## 62
 
+- [ ] [SaaS Order Processor Rebranding, Env/Makefile Sanitization & README Cleanup](./062-order-processor-rebranding-and-sanitization.md)
 
+## 63
 
+- [ ] [Clean DB Baseline Squash, Agnostic Order Core & Pluggable Vertical Schemas](./063-agnostic-order-core-and-db-squash.md)
+
+## 64
+
+- [ ] [External Identity Service Integration (OIDC/OAuth2 & Ruby SDK Adapter)](./064-identity-service-sdk-integration.md)
+
+## 65
+
+- [ ] [Cloud Infrastructure Migration (Render -> Terraform + Kubernetes + AWS/Floci)](./065-aws-terraform-k8s-floci-infrastructure.md)
