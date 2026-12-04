@@ -13,7 +13,7 @@ services:
         BUNDLE_RETRY: "${BUNDLE_RETRY:-3}"
         UID: "${UID:-1000}"
         GID: "${GID:-1000}"
-    container_name: video-project-submission-app-web
+    container_name: order-processor-web
     depends_on:
       db:
         condition: service_healthy
@@ -46,7 +46,7 @@ services:
       retries: 20
       start_period: 20s
     networks:
-      - video_project_submission_app_net
+      - order_processor_net
 
   worker:
     build:
@@ -62,7 +62,7 @@ services:
         BUNDLE_RETRY: "${BUNDLE_RETRY:-3}"
         UID: "${UID:-1000}"
         GID: "${GID:-1000}"
-    container_name: video-project-submission-app-worker
+    container_name: order-processor-worker
     depends_on:
       db:
         condition: service_healthy
@@ -84,7 +84,7 @@ services:
     entrypoint: ["/bin/sh", "/app/ops/containers/app/entrypoint.sh"]
     command: ["bin/jobs"]
     networks:
-      - video_project_submission_app_net
+      - order_processor_net
 
   assets:
     build:
@@ -100,7 +100,7 @@ services:
         BUNDLE_RETRY: "${BUNDLE_RETRY:-3}"
         UID: "${UID:-1000}"
         GID: "${GID:-1000}"
-    container_name: video-project-submission-app-assets
+    container_name: order-processor-assets
     env_file:
       - ../../env/${STACK_ENV}/app/core.env
     volumes:
@@ -116,16 +116,16 @@ services:
     ports:
       - "${ASSETS_HOST_PORT:-20003}:${ASSETS_PORT:-5173}"
     networks:
-      - video_project_submission_app_net
+      - order_processor_net
 
   db:
     image: mysql:8.4
-    container_name: video-project-submission-app-db
+    container_name: order-processor-db
     env_file:
       - ../../env/${STACK_ENV}/db/bootstrap.env
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root_password}"
-      MYSQL_DATABASE: "${MYSQL_DATABASE:-video_project_submission_app_development}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-order_processor_development}"
       MYSQL_USER: "${MYSQL_USER:-app}"
       MYSQL_PASSWORD: "${MYSQL_PASSWORD:-app_password}"
     command: ["mysqld", "--port=${DB_PORT:-3306}"]
@@ -141,11 +141,11 @@ services:
       timeout: 5s
       retries: 20
     networks:
-      - video_project_submission_app_net
+      - order_processor_net
 
   payment-postgres:
     image: postgres:16-alpine
-    container_name: video-project-submission-app-payment-postgres
+    container_name: order-processor-payment-postgres
     environment:
       POSTGRES_USER: ${PAYMENT_POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${PAYMENT_POSTGRES_PASSWORD:-postgres}
@@ -160,11 +160,11 @@ services:
       timeout: 5s
       retries: 10
     networks:
-      - video_project_submission_app_net
+      - order_processor_net
 
   payment-sandbox:
     image: angelszymczak/payment-sandbox:0.1.0
-    container_name: video-project-submission-app-payment-sandbox
+    container_name: order-processor-payment-sandbox
     environment:
       PORT: 8080
       DATABASE_URL: ${PAYMENT_DATABASE_URL:-postgres://postgres:postgres@payment-postgres:5432/payment_sandbox?sslmode=disable}
@@ -175,21 +175,21 @@ services:
       payment-postgres:
         condition: service_healthy
     networks:
-      - video_project_submission_app_net
+      - order_processor_net
 
 volumes:
   db_data:
-    name: video_project_submission_app_db_data
+    name: order_processor_db_data
   deps_cache:
-    name: video_project_submission_app_deps_cache
+    name: order_processor_deps_cache
   assets_node_modules:
-    name: video_project_submission_app_assets_node_modules
+    name: order_processor_assets_node_modules
   payment_db_data:
-    name: video_project_submission_app_payment_db_data
+    name: order_processor_payment_db_data
 
 networks:
-  video_project_submission_app_net:
-    name: video_project_submission_app_net
+  order_processor_net:
+    name: order_processor_net
     driver: bridge
     ipam:
       config:

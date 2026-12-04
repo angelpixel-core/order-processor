@@ -11,7 +11,6 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT_DIR=$(CDPATH= cd -- "${SCRIPT_DIR}/../.." && pwd)
 LOCAL_SECRET_DIR="${ROOT_DIR}/env/.local"
 PLACEHOLDER_VALUE="__SET_MANUALLY__"
-RENDER_API_BASE_URL="${RENDER_API_BASE_URL:-https://api.render.com/v1}"
 
 usage() {
   cat >&2 <<'EOF'
@@ -19,11 +18,9 @@ Usage: secrets.sh {init|set|get|list|validate}
 
 Environment:
   ENV or SECRET_ENV      Secret environment to operate on (dev, test, qa, staging, prod)
-  TARGET                 Destination: github, github-vars, render, or local
+  TARGET                 Destination: github, github-vars, or local
   SECRET_NAME            Optional single secret name to operate on
   SECRET_VALUE           Optional single secret value for set operations
-  RENDER_API_KEY         Render API key for Render target operations
-  RENDER_SERVICE_ID      Render service ID for Render target operations
   GITHUB_REPOSITORY      Optional repo slug override for GitHub targets
 EOF
   exit 1
@@ -262,42 +259,28 @@ github_list_names() {
 
 github_required_names() {
   printf '%s\n' \
-    "RENDER_API_KEY" \
-    "RENDER_QA_SERVICE_ID" \
-    "RENDER_STAGING_SERVICE_ID" \
-    "RENDER_PROD_SERVICE_ID"
+    "RAILS_MASTER_KEY" \
+    "DATABASE_PASSWORD"
 }
 
 github_var_required_names() {
   printf '%s\n' \
-    "RENDER_OWNER_ID" \
-    "RENDER_QA_ADOPTED_WEB_SERVICE_ID" \
-    "RENDER_QA_ADOPTED_DATABASE_ID" \
-    "RENDER_QA_ADOPTED_ENVIRONMENT_ID" \
-    "RENDER_QA_ENVIRONMENT_ID" \
-    "RENDER_STAGING_ENVIRONMENT_ID" \
-    "RENDER_PROD_ENVIRONMENT_ID"
+    "AWS_REGION" \
+    "K8S_NAMESPACE"
 }
 
 github_required_value() {
   case "$1" in
-    RENDER_API_KEY) printf '%s\n' "${RENDER_API_KEY:-}" ;;
-    RENDER_QA_SERVICE_ID) printf '%s\n' "${RENDER_QA_SERVICE_ID:-}" ;;
-    RENDER_STAGING_SERVICE_ID) printf '%s\n' "${RENDER_STAGING_SERVICE_ID:-}" ;;
-    RENDER_PROD_SERVICE_ID) printf '%s\n' "${RENDER_PROD_SERVICE_ID:-}" ;;
+    RAILS_MASTER_KEY) printf '%s\n' "${RAILS_MASTER_KEY:-}" ;;
+    DATABASE_PASSWORD) printf '%s\n' "${DATABASE_PASSWORD:-}" ;;
     *) die "Unsupported GitHub secret: $1" ;;
   esac
 }
 
 github_var_required_value() {
   case "$1" in
-    RENDER_OWNER_ID) printf '%s\n' "${RENDER_OWNER_ID:-}" ;;
-    RENDER_QA_ADOPTED_WEB_SERVICE_ID) printf '%s\n' "${RENDER_QA_ADOPTED_WEB_SERVICE_ID:-}" ;;
-    RENDER_QA_ADOPTED_DATABASE_ID) printf '%s\n' "${RENDER_QA_ADOPTED_DATABASE_ID:-}" ;;
-    RENDER_QA_ADOPTED_ENVIRONMENT_ID) printf '%s\n' "${RENDER_QA_ADOPTED_ENVIRONMENT_ID:-}" ;;
-    RENDER_QA_ENVIRONMENT_ID) printf '%s\n' "${RENDER_QA_ENVIRONMENT_ID:-}" ;;
-    RENDER_STAGING_ENVIRONMENT_ID) printf '%s\n' "${RENDER_STAGING_ENVIRONMENT_ID:-}" ;;
-    RENDER_PROD_ENVIRONMENT_ID) printf '%s\n' "${RENDER_PROD_ENVIRONMENT_ID:-}" ;;
+    AWS_REGION) printf '%s\n' "${AWS_REGION:-}" ;;
+    K8S_NAMESPACE) printf '%s\n' "${K8S_NAMESPACE:-}" ;;
     *) die "Unsupported GitHub variable: $1" ;;
   esac
 }
@@ -370,61 +353,6 @@ github_validate_one() {
   github_secret_exists "$repo" "$name" >/dev/null 2>&1 || die "Missing GitHub secret: ${name}"
 }
 
-render_api_base() {
-  [ -n "${RENDER_API_KEY:-}" ] || die "RENDER_API_KEY is required for Render target operations"
-  [ -n "${RENDER_SERVICE_ID:-}" ] || die "RENDER_SERVICE_ID is required for Render target operations"
-  printf '%s/services/%s/env-vars' "$RENDER_API_BASE_URL" "$RENDER_SERVICE_ID"
-}
-
-render_request() {
-  method="$1"
-  url="$2"
-  body="${3:-}"
-  if [ -n "$body" ]; then
-    curl -fsS \
-      -X "$method" \
-      -H 'accept: application/json' \
-      -H "authorization: Bearer ${RENDER_API_KEY}" \
-      -H 'content-type: application/json' \
-      --data "$body" \
-      "$url"
-  else
-    curl -fsS \
-      -X "$method" \
-      -H 'accept: application/json' \
-      -H "authorization: Bearer ${RENDER_API_KEY}" \
-      "$url"
-  fi
-}
-
-json_escape() {
-  ruby -rjson -e 'puts JSON.generate(ARGV[0])' "$1"
-}
-
-render_set_one() {
-  key="$1"
-  value="$2"
-  require_secret_value "$key" "$value"
-  url="$(render_api_base)/${key}"
-  payload="{\"envVarValue\":$(json_escape "$value") }"
-  render_request PUT "$url" "$payload" >/dev/null
-}
-
-render_get_one() {
-  key="$1"
-  url="$(render_api_base)/${key}"
-  render_request GET "$url" | ruby -rjson -e 'data = JSON.parse(STDIN.read); puts data["value"]'
-}
-
-render_validate_one() {
-  key="$1"
-  local_value="${2:-}"
-  remote_value="$(render_get_one "$key")"
-  if [ -n "$local_value" ] && ! source_has_placeholder_value "$local_value"; then
-    [ "$remote_value" = "$local_value" ] || die "Render value mismatch for ${key}"
-  fi
-}
-
 set_single_secret() {
   key="$1"
   value="$2"
@@ -433,11 +361,6 @@ set_single_secret() {
       require_command gh
       repo="$(get_github_repo)"
       github_set_one "$repo" "$key" "$value"
-      ;;
-    render)
-      require_command curl
-      require_command ruby
-      render_set_one "$key" "$value"
       ;;
     github-vars)
       require_command gh
@@ -465,7 +388,7 @@ set_bulk_secrets() {
         github_set_one "$repo" "$key" "$value"
         found=1
       done
-      [ "$found" -eq 1 ] || die "No GitHub secret values provided; use SECRET_NAME/SECRET_VALUE or export RENDER_* variables"
+      [ "$found" -eq 1 ] || die "No GitHub secret values provided; use SECRET_NAME/SECRET_VALUE or export required secret variables"
       ;;
     github-vars)
       require_command gh
@@ -477,18 +400,7 @@ set_bulk_secrets() {
         github_var_set_one "$repo" "$key" "$value"
         found=1
       done
-      [ "$found" -eq 1 ] || die "No GitHub variable values provided; use SECRET_NAME/SECRET_VALUE or export RENDER_*_ENVIRONMENT_ID variables"
-      ;;
-    render)
-      require_command curl
-      require_command ruby
-      entries_file="$(mktemp)"
-      source_entries > "$entries_file"
-      while IFS="$(printf '\t')" read -r file key value; do
-        require_secret_value "$key" "$value"
-        render_set_one "$key" "$value"
-      done < "$entries_file"
-      rm -f "$entries_file"
+      [ "$found" -eq 1 ] || die "No GitHub variable values provided; use SECRET_NAME/SECRET_VALUE or export AWS_REGION/K8S_NAMESPACE variables"
       ;;
     local)
       file="$(local_secret_file)"
@@ -522,11 +434,6 @@ get_single_secret() {
       repo="$(get_github_repo)"
       github_var_get_one "$repo" "$key"
       ;;
-    render)
-      require_command curl
-      require_command ruby
-      render_get_one "$key"
-      ;;
     local)
       local_value_for_key "$key" || die "Missing local secret: ${key}"
       ;;
@@ -547,16 +454,6 @@ get_bulk_secrets() {
       require_command gh
       repo="$(get_github_repo)"
       gh variable list --repo "$repo" --json name --jq '.[].name'
-      ;;
-    render)
-      require_command curl
-      require_command ruby
-      entries_file="$(mktemp)"
-      source_entries > "$entries_file"
-      while IFS="$(printf '\t')" read -r file key value; do
-        printf '%s=%s\n' "$key" "$(render_get_one "$key")"
-      done < "$entries_file"
-      rm -f "$entries_file"
       ;;
     local)
       file="$(local_secret_file)"
@@ -587,13 +484,6 @@ validate_single_secret() {
       repo="$(get_github_repo)"
       github_var_validate_one "$repo" "$key"
       ;;
-    render)
-      require_command curl
-      require_command ruby
-      local_value="${SECRET_VALUE:-}"
-      [ -n "$local_value" ] || local_value="$(source_value_for_key "$key" || true)"
-      render_validate_one "$key" "$local_value"
-      ;;
     local)
       local_value="$(local_value_for_key "$key" || true)"
       require_secret_value "$key" "$local_value"
@@ -616,7 +506,7 @@ validate_bulk_secrets() {
         github_validate_one "$repo" "$key"
         found=1
       done
-      [ "$found" -eq 1 ] || die "No GitHub secret names provided; use SECRET_NAME or export RENDER_* variables"
+      [ "$found" -eq 1 ] || die "No GitHub secret names provided; use SECRET_NAME or export required secret variables"
       ;;
     github-vars)
       require_command gh
@@ -628,17 +518,7 @@ validate_bulk_secrets() {
         github_var_validate_one "$repo" "$key"
         found=1
       done
-      [ "$found" -eq 1 ] || die "No GitHub variable names provided; use SECRET_NAME or export RENDER_*_ENVIRONMENT_ID variables"
-      ;;
-    render)
-      require_command curl
-      require_command ruby
-      entries_file="$(mktemp)"
-      source_entries > "$entries_file"
-      while IFS="$(printf '\t')" read -r file key value; do
-        render_validate_one "$key" "$value"
-      done < "$entries_file"
-      rm -f "$entries_file"
+      [ "$found" -eq 1 ] || die "No GitHub variable names provided; use SECRET_NAME or export AWS_REGION/K8S_NAMESPACE variables"
       ;;
     local)
       file="$(local_secret_file)"
