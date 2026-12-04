@@ -282,7 +282,7 @@ Payments docs are centralized at [Payments Index](../payments.md).
 
 ## 62
 
-- [ ] [SaaS Order Processor Rebranding, Env/Makefile Sanitization & README Cleanup](./062-order-processor-rebranding-and-sanitization.md)
+- [x] [SaaS Order Processor Rebranding, Env/Makefile Sanitization & README Cleanup](./062-order-processor-rebranding-and-sanitization.md)
 
 ## 63
 
