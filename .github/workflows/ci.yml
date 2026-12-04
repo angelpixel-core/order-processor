@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [ development, main ]
+    branches: [ main ]
   push:
     branches: [ "work-items/**" ]
 
@@ -34,7 +34,7 @@ jobs:
       - name: Run Dockerized automated tests
         run: make test/ci
 
-  sync_pr_to_development:
+  sync_pr_to_main:
     if: github.event_name == 'push'
     needs: push_fast_checks
     runs-on: ubuntu-24.04
@@ -47,13 +47,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.WORKITEM_PR_SYNC_TOKEN }}
           BRANCH: ${{ github.ref_name }}
-          BASE_BRANCH: development
+          BASE_BRANCH: main
         run: |
           set -eu
 
           WORK_ITEM_SLUG="${BRANCH#work-items/}"
           WORK_ITEM_FILE="docs/work-items/${WORK_ITEM_SLUG}.md"
-          TITLE="chore: promote ${BRANCH} to development"
+          TITLE="chore: promote ${BRANCH} to main"
           BODY="Automated PR opened or updated after a green push to ${BRANCH}."
 
           if [ -f "$WORK_ITEM_FILE" ]; then
