@@ -10,7 +10,9 @@ module Billing
           @payment = payment
           @repository = repository || Billing::Infrastructure::Persistence::Invoice::Repository.new
           @tax_gateway = tax_gateway || Billing::Infrastructure::Outbound::Integrations::TaxProviders::ARCA::TaxDocumentGateway.new
-          @billing_identity = billing_identity || Billing::Domain::ValueObjects::BillingIdentity.new(name: payment.project.owner.name)
+          @billing_identity = billing_identity || Billing::Domain::ValueObjects::BillingIdentity.new(
+            name: Ordering::Infrastructure::Persistence::Order::OrderRecord.includes(:owner).find(payment.order_id).owner.name
+          )
         end
 
         def call
