@@ -4,7 +4,7 @@ RSpec.describe Notifications::Application::Notifications::ProjectNotificationSub
   it "builds the pm subject for accepted orders" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
     subject = described_class.call(project: project, recipient_role: :pm, event_type: :project_accepted)
 
@@ -14,7 +14,7 @@ RSpec.describe Notifications::Application::Notifications::ProjectNotificationSub
   it "builds the client subject for completed orders" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
     subject = described_class.call(project: project, recipient_role: :client, event_type: :project_completed)
 
@@ -24,7 +24,7 @@ RSpec.describe Notifications::Application::Notifications::ProjectNotificationSub
   it "builds the client subject for refund requests" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
     subject = described_class.call(project: project, recipient_role: :client, event_type: :project_refund_requested)
 
@@ -34,7 +34,7 @@ RSpec.describe Notifications::Application::Notifications::ProjectNotificationSub
   it "builds the client subject for cancellations" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
 
     subject = described_class.call(project: project, recipient_role: :client, event_type: :project_cancelled)
 
@@ -44,7 +44,7 @@ RSpec.describe Notifications::Application::Notifications::ProjectNotificationSub
   it "builds subjects for refund review outcomes" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
     approved = described_class.call(project: project, recipient_role: :client, event_type: :project_refund_approved)
     rejected = described_class.call(project: project, recipient_role: :client, event_type: :project_refund_rejected)
@@ -56,7 +56,7 @@ RSpec.describe Notifications::Application::Notifications::ProjectNotificationSub
   it "builds the pm subject for reopened orders" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :cancelled)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :cancelled)
 
     subject = described_class.call(project: project, recipient_role: :pm, event_type: :project_reopened)
 
