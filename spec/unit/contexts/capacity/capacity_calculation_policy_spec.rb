@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe Capacity::Domain::Policies::CapacityCalculationPolicy do
   it "reserves capacity based on active orders and reservations" do
-    offer = instance_double(VideoType)
+    offer = instance_double(Catalog::Infrastructure::Persistence::OfferVariantRecord)
     order_scope = instance_double(ActiveRecord::Relation)
     reservation_scope = instance_double(ActiveRecord::Relation)
 
@@ -17,7 +17,7 @@ RSpec.describe Capacity::Domain::Policies::CapacityCalculationPolicy do
   end
 
   it "never returns a negative availability" do
-    offer = instance_double(VideoType)
+    offer = instance_double(Catalog::Infrastructure::Persistence::OfferVariantRecord)
     order_scope = instance_double(ActiveRecord::Relation)
     reservation_scope = instance_double(ActiveRecord::Relation)
 

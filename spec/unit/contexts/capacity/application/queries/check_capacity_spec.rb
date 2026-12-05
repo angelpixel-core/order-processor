@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe Capacity::Application::Queries::CheckCapacity do
   it "returns availability from the capacity policy" do
-    offer = instance_double(VideoType)
+    offer = instance_double(Catalog::Infrastructure::Persistence::OfferVariantRecord)
 
     allow(Capacity::Domain::Policies::CapacityCalculationPolicy).to receive(:available_units_for).with(offer).and_return(2)
 
@@ -13,7 +13,7 @@ RSpec.describe Capacity::Application::Queries::CheckCapacity do
   end
 
   it "marks the request available when the quantity fits" do
-    offer = instance_double(VideoType)
+    offer = instance_double(Catalog::Infrastructure::Persistence::OfferVariantRecord)
 
     allow(Capacity::Domain::Policies::CapacityCalculationPolicy).to receive(:available_units_for).with(offer).and_return(2)
 
@@ -24,7 +24,7 @@ RSpec.describe Capacity::Application::Queries::CheckCapacity do
   end
 
   it "rejects zero quantity requests" do
-    offer = instance_double(VideoType)
+    offer = instance_double(Catalog::Infrastructure::Persistence::OfferVariantRecord)
 
     allow(Capacity::Domain::Policies::CapacityCalculationPolicy).to receive(:available_units_for).with(offer).and_return(2)
 

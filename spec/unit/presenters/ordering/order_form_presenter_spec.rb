@@ -1,7 +1,14 @@
 require "rails_helper"
 
 RSpec.describe Ordering::OrderFormPresenter do
-  let(:project) { instance_double(Project, draft?: true) }
+  let(:project) do
+    instance_double(
+      Ordering::Infrastructure::Persistence::Order::OrderRecord,
+      draft?: true,
+      vertical_key: "generic",
+      custom_attributes_hash: {}
+    )
+  end
 
   it "builds the project param namespace and uses draft copy" do
     presenter = described_class.new(project:, path: "/orders/8")
