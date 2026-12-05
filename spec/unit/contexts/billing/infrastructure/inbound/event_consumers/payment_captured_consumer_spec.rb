@@ -4,10 +4,17 @@ RSpec.describe Billing::Infrastructure::Inbound::EventConsumers::PaymentCaptured
   it "delegates invoice issuance to the billing command" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    order = Order.create!(owner: client, participant: pm, name: "Project Draft", raw_footage_url: "https://example.com/draft.mov", status: :pending)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project Draft",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/draft.mov" },
+      status: :placed
+    )
 
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: order,
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,

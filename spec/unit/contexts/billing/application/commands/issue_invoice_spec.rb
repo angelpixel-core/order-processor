@@ -6,12 +6,23 @@ RSpec.describe Billing::Application::Commands::IssueInvoice do
   it "persists an invoice in billing and returns it" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    order = Order.create!(owner: client, participant: pm, name: "Project Draft", raw_footage_url: "https://example.com/draft.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    order.video_type_selections.create!(video_type: video_type, quantity: 2)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project Draft",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/draft.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
+    order.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 2,
+      line_total_cents: 50_000
+    )
 
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: order,
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,

@@ -6,9 +6,20 @@ RSpec.describe Billing::Application::Handlers::InvoiceBuilder do
   it "builds a billed invoice document from a payment" do
     client = workspace_account(:client, email: "client@example.com", name: "Client")
     pm = workspace_account(:pm, email: "pm@example.com", name: "PM")
-    order = Order.create!(owner: client, participant: pm, name: "Project Draft", raw_footage_url: "https://example.com/draft.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    order.video_type_selections.create!(video_type: video_type, quantity: 2)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project Draft",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/draft.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
+    order.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 2,
+      line_total_cents: 50_000
+    )
 
     payment = Payments::Application::Commands::CreatePayment.call(order: order).data.fetch(:payment)
     payment.update!(status: :succeeded, confirmed_at: Time.current)
