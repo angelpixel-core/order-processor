@@ -24,15 +24,15 @@ RSpec.describe "Project show payment history", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
+    create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
   end
 
   it "shows payment history to the pm and keeps it hidden from the client workspace" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: project.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -41,7 +41,7 @@ RSpec.describe "Project show payment history", type: :system, js: true do
       provider_reference: "fake-abc123"
     )
 
-    Payments::Domain::Entities::PaymentAttempt.create!(
+    Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord.create!(
       payment: payment,
       status: :submitted,
       provider: payment.provider,
@@ -51,12 +51,12 @@ RSpec.describe "Project show payment history", type: :system, js: true do
       response_payload: { "status" => "accepted" }
     )
 
-    event = Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    event = Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: "evt_123",
       event_type: "payment.succeeded",
       payment: payment,
-      project: project,
+      order_id: project.id,
       payload: {
         "id" => "evt_123",
         "type" => "payment.succeeded",
@@ -74,7 +74,7 @@ RSpec.describe "Project show payment history", type: :system, js: true do
       last_attempted_at: Time.current
     )
 
-    Payments::Domain::Entities::PaymentWebhookEventAttempt.create!(
+    Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventAttemptRecord.create!(
       payment_webhook_event: event,
       attempt_number: 1,
       status: :succeeded,
@@ -103,9 +103,9 @@ RSpec.describe "Project show payment history", type: :system, js: true do
   it "shows confirmed when the payment has been successfully processed" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Beta", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Beta", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: project.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -114,7 +114,7 @@ RSpec.describe "Project show payment history", type: :system, js: true do
       provider_reference: "fake-xyz789"
     )
 
-    Payments::Domain::Entities::PaymentAttempt.create!(
+    Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord.create!(
       payment: payment,
       status: :submitted,
       provider: payment.provider,
@@ -124,12 +124,12 @@ RSpec.describe "Project show payment history", type: :system, js: true do
       response_payload: { "status" => "accepted" }
     )
 
-    event = Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    event = Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: "evt_456",
       event_type: "payment.succeeded",
       payment: payment,
-      project: project,
+      order_id: project.id,
       payload: {
         "id" => "evt_456",
         "type" => "payment.succeeded",

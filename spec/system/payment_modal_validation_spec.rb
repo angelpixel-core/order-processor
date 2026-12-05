@@ -6,21 +6,18 @@ RSpec.describe "Payment modal validation", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    offer = Offer.create!(key: "video_editing", name: "Video Editing", description: "Video editing services")
-    offer_item_type = OfferItemType.create!(key: "video_type", name: "Video Type", description: "Selectable video editing component", input_kind: "selection")
-    OfferVariant.create!(offer:, offer_item_type:, key: "highlight_reel", name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
+    create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
   end
 
   it "formats and validates card fields" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, vertical_key: "media_editing", status: :draft)
 
     visit edit_order_path(project)
 
     fill_in "Name", with: "Project Card"
-    fill_in "Raw footage URL", with: "https://example.com/raw.mov"
+    fill_in "Source media URL", with: "https://example.com/raw.mov"
     click_button "Add"
     click_button "Review and pay"
 
@@ -41,12 +38,12 @@ RSpec.describe "Payment modal validation", type: :system, js: true do
   it "flags an expired card" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, vertical_key: "media_editing", status: :draft)
 
     visit edit_order_path(project)
 
     fill_in "Name", with: "Project Card"
-    fill_in "Raw footage URL", with: "https://example.com/raw.mov"
+    fill_in "Source media URL", with: "https://example.com/raw.mov"
     click_button "Add"
     click_button "Review and pay"
 
