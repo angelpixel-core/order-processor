@@ -4,9 +4,16 @@ RSpec.describe Payments::Infrastructure::Outbound::Gateways::Fake do
   it "returns a success result for a valid payment" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :draft)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "raw_footage_url" => "https://example.com/raw.mov" },
+      status: :draft
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :pending,
       provider: "fake",
       idempotency_key: "payment-key",
@@ -18,7 +25,7 @@ RSpec.describe Payments::Infrastructure::Outbound::Gateways::Fake do
 
     expect(result).to be_success
     expect(result.data[:provider_reference]).to eq("fake-payment-key")
-    expect(result.data[:request_payload]).to include(order_id: project.id)
+    expect(result.data[:request_payload]).to include(order_id: order.id)
     expect(result.data[:response_payload]).to eq(
       {
         provider_reference: "fake-payment-key",
@@ -30,9 +37,16 @@ RSpec.describe Payments::Infrastructure::Outbound::Gateways::Fake do
   it "returns a failure for a zero amount payment" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :draft)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "raw_footage_url" => "https://example.com/raw.mov" },
+      status: :draft
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :pending,
       provider: "fake",
       idempotency_key: "payment-key-zero",

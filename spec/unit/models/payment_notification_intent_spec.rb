@@ -2,8 +2,16 @@ require "rails_helper"
 
 RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentNotificationIntentRecord do
   it "enqueues the dispatcher job after commit when created" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(owner: workspace_account(:client, name: "Client"), participant: workspace_account(:pm, name: "PM"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, name: "Client"),
+      participant: workspace_account(:pm, name: "PM"),
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -14,7 +22,7 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentNotificati
 
     intent = described_class.create!(
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       event_type: "payment.succeeded",
       from_status: "processing",
       to_status: "succeeded",
@@ -29,8 +37,16 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentNotificati
   end
 
   it "normalizes payload and status" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(owner: workspace_account(:client, name: "Client"), participant: workspace_account(:pm, name: "PM"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, name: "Client"),
+      participant: workspace_account(:pm, name: "PM"),
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -41,7 +57,7 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentNotificati
 
     intent = described_class.create!(
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       event_type: "payment.succeeded",
       from_status: "processing",
       to_status: "succeeded",

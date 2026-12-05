@@ -84,9 +84,16 @@ RSpec.describe "payments rake tasks" do
   it "resolves the payment from a project id when provided" do
     client = workspace_account(:client, name: "Client", email: "project-client@example.com")
     pm = workspace_account(:pm, name: "PM", email: "project-pm@example.com")
-     project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -95,7 +102,7 @@ RSpec.describe "payments rake tasks" do
       provider_reference: "fake-project-ref"
     )
 
-    Payments::Domain::Entities::PaymentAttempt.create!(
+    Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord.create!(
       payment: payment,
       status: :submitted,
       provider: payment.provider,
@@ -105,7 +112,7 @@ RSpec.describe "payments rake tasks" do
       response_payload: { "status" => "accepted" }
     )
 
-    ENV["PROJECT_ID"] = project.id.to_s
+    ENV["PROJECT_ID"] = order.id.to_s
 
     expect(Payments::Infrastructure::Outbound::Webhooks::WebhookSimulator).to receive(:call).with(
       webhook_url: default_webhook_url,
@@ -123,10 +130,17 @@ RSpec.describe "payments rake tasks" do
   it "falls back to the most recent payment when the project has no active payment" do
     client = workspace_account(:client, name: "Client", email: "fallback-client@example.com")
     pm = workspace_account(:pm, name: "PM", email: "fallback-pm@example.com")
-     project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
 
-    historical_payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    historical_payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -135,7 +149,7 @@ RSpec.describe "payments rake tasks" do
       provider_reference: "fake-historical-ref"
     )
 
-    ENV["PROJECT_ID"] = project.id.to_s
+    ENV["PROJECT_ID"] = order.id.to_s
 
     expect(Payments::Infrastructure::Outbound::Webhooks::WebhookSimulator).to receive(:call).with(
       webhook_url: default_webhook_url,
@@ -223,8 +237,16 @@ RSpec.describe "payments rake tasks" do
   end
 
   it "replays a single event by provider event id" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-       project: Project.create!(owner: workspace_account(:client, name: "Client", email: "replay-client@example.com"), participant: workspace_account(:pm, name: "PM", email: "replay-pm@example.com"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, name: "Client", email: "replay-client@example.com"),
+      participant: workspace_account(:pm, name: "PM", email: "replay-pm@example.com"),
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -233,12 +255,12 @@ RSpec.describe "payments rake tasks" do
       provider_reference: "fake-replay-ref"
     )
 
-    event = Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    event = Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: "evt_replay",
       event_type: "payment.succeeded",
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       payload: {
         "id" => "evt_replay",
         "type" => "payment.succeeded",

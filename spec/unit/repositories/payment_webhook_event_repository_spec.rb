@@ -2,14 +2,17 @@ require "rails_helper"
 
 RSpec.describe Payments::Infrastructure::Persistence::Webhook::Event::Repository do
   def build_payment
-    Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(
-        owner: workspace_account(:client, name: "Client"),
-        participant: workspace_account(:pm, name: "PM"),
-        name: "Project",
-        raw_footage_url: "https://example.com/raw.mov",
-        status: :pending
-      ),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, name: "Client"),
+      participant: workspace_account(:pm, name: "PM"),
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+
+    Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -46,7 +49,7 @@ RSpec.describe Payments::Infrastructure::Persistence::Webhook::Event::Repository
   end
 
   it "finds an event by id" do
-    event = Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    event = Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: "evt_123",
       event_type: "payment.succeeded",
@@ -56,6 +59,6 @@ RSpec.describe Payments::Infrastructure::Persistence::Webhook::Event::Repository
       received_at: Time.current
     )
 
-    expect(described_class.find_by_id(event.id)).to eq(event)
+    expect(described_class.find_by_id(event.id).id).to eq(event.id)
   end
 end
