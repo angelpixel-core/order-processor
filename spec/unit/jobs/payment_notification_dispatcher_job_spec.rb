@@ -2,8 +2,16 @@ require "rails_helper"
 
 RSpec.describe Payments::DispatchPaymentNotificationJob do
   it "dispatches a pending intent and marks it sent" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(owner: workspace_account(:client, email: "client@example.com", name: "Client"), participant: workspace_account(:pm, email: "pm@example.com", name: "PM"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, email: "client@example.com", name: "Client"),
+      participant: workspace_account(:pm, email: "pm@example.com", name: "PM"),
+      name: "Project",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -12,9 +20,9 @@ RSpec.describe Payments::DispatchPaymentNotificationJob do
       provider_reference: "fake-abc123"
     )
 
-    intent = Payments::Domain::Entities::PaymentNotificationIntent.create!(
+    intent = Payments::Infrastructure::Persistence::Payment::PaymentNotificationIntentRecord.create!(
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       event_type: "payment.succeeded",
       from_status: "processing",
       to_status: "succeeded",
@@ -34,8 +42,16 @@ RSpec.describe Payments::DispatchPaymentNotificationJob do
   end
 
   it "marks the intent failed when dispatch raises" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(owner: workspace_account(:client, email: "client@example.com", name: "Client"), participant: workspace_account(:pm, email: "pm@example.com", name: "PM"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, email: "client@example.com", name: "Client"),
+      participant: workspace_account(:pm, email: "pm@example.com", name: "PM"),
+      name: "Project",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -44,9 +60,9 @@ RSpec.describe Payments::DispatchPaymentNotificationJob do
       provider_reference: "fake-abc123"
     )
 
-    intent = Payments::Domain::Entities::PaymentNotificationIntent.create!(
+    intent = Payments::Infrastructure::Persistence::Payment::PaymentNotificationIntentRecord.create!(
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       event_type: "payment.succeeded",
       from_status: "processing",
       to_status: "succeeded",
@@ -71,8 +87,16 @@ RSpec.describe Payments::DispatchPaymentNotificationJob do
 
     described_class.perform_now(-1)
 
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(owner: workspace_account(:client, email: "client@example.com", name: "Client"), participant: workspace_account(:pm, email: "pm@example.com", name: "PM"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, email: "client@example.com", name: "Client"),
+      participant: workspace_account(:pm, email: "pm@example.com", name: "PM"),
+      name: "Project",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -81,9 +105,9 @@ RSpec.describe Payments::DispatchPaymentNotificationJob do
       provider_reference: "fake-abc123"
     )
 
-    intent = Payments::Domain::Entities::PaymentNotificationIntent.create!(
+    intent = Payments::Infrastructure::Persistence::Payment::PaymentNotificationIntentRecord.create!(
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       event_type: "payment.succeeded",
       from_status: "processing",
       to_status: "succeeded",
