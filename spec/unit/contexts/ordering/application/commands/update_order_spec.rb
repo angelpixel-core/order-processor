@@ -4,7 +4,7 @@ require Rails.root.join("app/contexts/ordering/application/commands/update_order
 
 RSpec.describe Ordering::Application::Commands::UpdateOrder do
   it "delegates to autosave when finalize is false" do
-    order = instance_double(Project)
+    order = instance_double(Ordering::Infrastructure::Persistence::Order::OrderRecord)
     participant = instance_double(Identity::Domain::Aggregates::Account)
     attributes = { name: "Draft" }
     selections = []
@@ -19,7 +19,7 @@ RSpec.describe Ordering::Application::Commands::UpdateOrder do
   end
 
   it "delegates to submit when finalize is true" do
-    order = instance_double(Project)
+    order = instance_double(Ordering::Infrastructure::Persistence::Order::OrderRecord)
     participant = instance_double(Identity::Domain::Aggregates::Account)
     attributes = { name: "Final" }
     selections = []

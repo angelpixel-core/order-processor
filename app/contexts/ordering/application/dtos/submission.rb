@@ -34,8 +34,8 @@ module Ordering
 
         def line_items
           return order.line_items if order.respond_to?(:line_items)
+          return order.order_line_records if order.respond_to?(:order_line_records)
           return order.order_lines if order.respond_to?(:order_lines)
-          return order.video_type_selections if order.respond_to?(:video_type_selections)
 
           []
         end

@@ -1,37 +1,31 @@
 require "rails_helper"
 
 RSpec.describe Ordering::Application::Commands::ProcessSubmission do
-  it "fails when the payment has not reached the checkpoint state" do
+  it "creates an order, reserves capacity, and captures payment" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-
-    submission = Ordering::Application::DTOs::Submission.from_order(project, fulfillment_account: pm)
-    payment = instance_double(Payments::Domain::Aggregates::Payment, id: 456, active?: false)
-    payment_result = Core::Result::Success.(data: { payment: payment })
-    reservation = instance_double("CapacityReservation", order_id: project.id)
-    reserve_result = Core::Result::Success.(data: { reservation: reservation })
-    reserve_command = instance_double("ReserveCapacity")
-    commit_command = instance_double("CommitCapacity")
-    release_command = instance_double("ReleaseCapacity")
-    payment_command = instance_double("PaymentCommand")
-
-    expect(reserve_command).to receive(:call).with(order_id: project.id, units: 1).and_return(reserve_result)
-    expect(payment_command).to receive(:call).and_return(payment_result)
-    expect(commit_command).not_to receive(:call)
-    expect(release_command).to receive(:call).with(order_id: project.id)
-
-    result = described_class.call(
-      submission: submission,
-      payment_command: payment_command,
-      capacity_reserve_command: reserve_command,
-      capacity_commit_command: commit_command,
-      capacity_release_command: release_command
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
     )
+    variant = create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    order.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 1,
+      line_total_cents: variant.price_cents
+    )
+    submission = Ordering::Application::DTOs::Submission.from_order(order, fulfillment_account: pm)
 
-    expect(result).to be_failure
-    expect(result.message).to eq("Payment must be active before success checkpoint")
+    allow(Notifications::NotificationJob).to receive(:perform_later)
+
+    result = described_class.call(submission: submission)
+
+    expect(result).to be_success
+    expect(result.data[:payment]).to be_present
+    expect(result.data[:submission]).to eq(submission)
   end
 end

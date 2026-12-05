@@ -4,9 +4,20 @@ RSpec.describe Ordering::Application::Commands::ProcessSubmission do
   it "processes a submission and creates payment via the payment command" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project_bridge = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project_bridge.video_type_selections.create!(video_type: video_type, quantity: 2)
+    project_bridge = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    project_bridge.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 2,
+      line_total_cents: variant.price_cents * 2
+    )
 
     submission = Ordering::Application::DTOs::Submission.from_order(project_bridge, fulfillment_account: pm)
     payment_gateway = instance_double("PaymentGateway")
@@ -44,9 +55,20 @@ RSpec.describe Ordering::Application::Commands::ProcessSubmission do
   it "returns the payment failure when the payment command fails" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project_bridge = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project_bridge.video_type_selections.create!(video_type: video_type, quantity: 2)
+    project_bridge = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    project_bridge.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 2,
+      line_total_cents: variant.price_cents * 2
+    )
 
     submission = Ordering::Application::DTOs::Submission.from_order(project_bridge, fulfillment_account: pm)
     payment_result = Core::Result::Failure.(message: "gateway down", code: :provider_error, data: { provider: "fake" })
@@ -80,9 +102,20 @@ RSpec.describe Ordering::Application::Commands::ProcessSubmission do
   it "resolves an alternate provider through the gateway container" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project_bridge = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project_bridge.video_type_selections.create!(video_type: video_type, quantity: 1)
+    project_bridge = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    project_bridge.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 1,
+      line_total_cents: variant.price_cents
+    )
 
     submission = Ordering::Application::DTOs::Submission.from_order(project_bridge, fulfillment_account: pm, payment_provider: "stripe")
     payment = instance_double(Payments::Domain::Aggregates::Payment, id: 999, active?: true)

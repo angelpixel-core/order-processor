@@ -6,13 +6,9 @@ RSpec.describe Ordering::Application::Queries::ListingQuery do
   before do
     @client_email = "client-#{SecureRandom.hex(4)}@example.com"
     @pm_email = "pm-#{SecureRandom.hex(4)}@example.com"
-    @highlight_name = "Highlight Reel #{SecureRandom.hex(4)}"
-    @social_name = "Social Cut #{SecureRandom.hex(4)}"
 
     workspace_account(:client, email: @client_email, name: "Default Client")
     workspace_account(:pm, email: @pm_email, name: "Default PM")
-    VideoType.create!(name: @highlight_name, description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    VideoType.create!(name: @social_name, description: "Social edit", price_cents: 15_000, output_format: "mp4")
   end
 
   it "orders by newest first by default" do
@@ -20,16 +16,16 @@ RSpec.describe Ordering::Application::Queries::ListingQuery do
     pm = find_workspace_account(:pm, email: @pm_email)
 
     travel_to 2.days.ago do
-      Project.create!(owner: client, participant: pm, name: "Older Project", raw_footage_url: "https://example.com/older.mov", status: :pending)
+      Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Older Order", vertical_key: "generic", status: :placed)
     end
 
     travel_to 1.day.ago do
-      Project.create!(owner: client, participant: pm, name: "Newer Project", raw_footage_url: "https://example.com/newer.mov", status: :in_progress)
+      Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Newer Order", vertical_key: "generic", status: :confirmed)
     end
 
     names = described_class.new(ActionController::Parameters.new({})).call.map(&:name)
 
-    expect(names).to eq([ "Newer Project", "Older Project" ])
+    expect(names).to eq([ "Newer Order", "Older Order" ])
   ensure
     travel_back
   end
@@ -39,16 +35,16 @@ RSpec.describe Ordering::Application::Queries::ListingQuery do
     pm = find_workspace_account(:pm, email: @pm_email)
 
     travel_to 2.days.ago do
-      Project.create!(owner: client, participant: pm, name: "Older Project", raw_footage_url: "https://example.com/older.mov", status: :pending)
+      Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Older Order", vertical_key: "generic", status: :placed)
     end
 
     travel_to 1.day.ago do
-      Project.create!(owner: client, participant: pm, name: "Newer Project", raw_footage_url: "https://example.com/newer.mov", status: :in_progress)
+      Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Newer Order", vertical_key: "generic", status: :confirmed)
     end
 
     names = described_class.new(ActionController::Parameters.new(sort: "created_at", direction: "asc")).call.map(&:name)
 
-    expect(names).to eq([ "Older Project", "Newer Project" ])
+    expect(names).to eq([ "Older Order", "Newer Order" ])
   ensure
     travel_back
   end
@@ -56,14 +52,12 @@ RSpec.describe Ordering::Application::Queries::ListingQuery do
   it "orders by total budget when requested" do
     client = find_workspace_account(:client, email: @client_email)
     pm = find_workspace_account(:pm, email: @pm_email)
-    highlight_reel = VideoType.find_by!(name: @highlight_name)
-    social_cut = VideoType.find_by!(name: @social_name)
 
-    low_budget = Project.create!(owner: client, participant: pm, name: "Low Budget", raw_footage_url: "https://example.com/low.mov", status: :pending)
-    low_budget.video_type_selections.create!(video_type: social_cut, quantity: 1)
+    low_budget = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Low Budget", vertical_key: "generic", status: :placed)
+    low_budget.order_line_records.create!(offering_snapshot: { "name" => "Social Cut", "price_cents" => 15_000 }, quantity: 1, line_total_cents: 15_000)
 
-    high_budget = Project.create!(owner: client, participant: pm, name: "High Budget", raw_footage_url: "https://example.com/high.mov", status: :pending)
-    high_budget.video_type_selections.create!(video_type: highlight_reel, quantity: 3)
+    high_budget = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "High Budget", vertical_key: "generic", status: :placed)
+    high_budget.order_line_records.create!(offering_snapshot: { "name" => "Highlight Reel", "price_cents" => 25_000 }, quantity: 3, line_total_cents: 75_000)
 
     names = described_class.new(ActionController::Parameters.new(sort: "total_budget")).call.map(&:name)
 
@@ -75,7 +69,7 @@ RSpec.describe Ordering::Application::Queries::ListingQuery do
     pm = find_workspace_account(:pm, email: @pm_email)
 
     11.times do |index|
-      Project.create!(owner: client, participant: pm, name: "Project #{index + 1}", raw_footage_url: "https://example.com/#{index + 1}.mov", status: :pending)
+      Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Order #{index + 1}", vertical_key: "generic", status: :placed)
     end
 
     first_page = described_class.new(ActionController::Parameters.new(page: 1)).call

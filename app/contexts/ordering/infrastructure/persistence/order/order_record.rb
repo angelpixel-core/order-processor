@@ -123,6 +123,10 @@ module Ordering
             (placed? || confirmed?) && !payment_paid? && !payment_flow_blocked?
           end
 
+          def can_reopen_order?
+            cancelled?
+          end
+
           def can_request_refund?
             (placed? || confirmed?) && payment_paid? && !refund_request_pending? && !refund_request_processing? && !refund_request_refunded?
           end
