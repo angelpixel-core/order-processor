@@ -15,11 +15,11 @@ RSpec.describe Catalog::Domain::Verticals::SchemaRegistry do
     it "prefers offer.input_schema when present" do
       offer = Struct.new(:vertical_key, :input_schema).new(
         "ecommerce",
-        [{ "key" => "custom_code", "label" => "Code", "type" => "text", "required" => true }]
+        [ { "key" => "custom_code", "label" => "Code", "type" => "text", "required" => true } ]
       )
 
       schema = described_class.schema_for(vertical_key: "ecommerce", offer: offer)
-      expect(schema.map { |f| f["key"] }).to eq(["custom_code"])
+      expect(schema.map { |f| f["key"] }).to eq([ "custom_code" ])
     end
   end
 end
