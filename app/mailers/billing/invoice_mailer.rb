@@ -3,7 +3,7 @@ module Billing
     def invoice_ready(intent)
       @intent = intent
       @payment = intent.payment
-      @project = @payment.project
+      @project = Ordering::Infrastructure::Persistence::Order::OrderRecord.find(@payment.order_id)
 
       attach_invoice if @payment.invoice_document.attached?
 

@@ -5,9 +5,16 @@ RSpec.describe Billing::InvoiceMailer do
     it "sends the invoice email with an attachment link" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :draft)
-      payment = Payments::Domain::Aggregates::Payment.create!(
-        project: project,
+      order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+        owner: client,
+        participant: pm,
+        name: "Project",
+        vertical_key: "media_editing",
+        custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+        status: :draft
+      )
+      payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+        order_id: order.id,
         status: :succeeded,
         provider: "fake",
         idempotency_key: SecureRandom.uuid,
@@ -18,7 +25,7 @@ RSpec.describe Billing::InvoiceMailer do
         invoice_generated_at: Time.current
       )
       payment.invoice_document.attach(io: StringIO.new("invoice html"), filename: "INV-000001.html", content_type: "text/html")
-      intent = Payments::Domain::Entities::PaymentInvoiceDeliveryIntent.create!(payment: payment, status: :pending, scheduled_at: Time.current)
+      intent = Payments::Infrastructure::Persistence::Payment::PaymentInvoiceDeliveryIntentRecord.create!(payment: payment, status: :pending, scheduled_at: Time.current)
 
       mail = described_class.invoice_ready(intent)
 

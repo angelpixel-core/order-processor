@@ -5,7 +5,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
 
       mail = described_class.project_created(project, recipient_role: :client)
 
@@ -13,13 +13,13 @@ RSpec.describe Notifications::ProjectNotificationMailer do
       expect(mail.subject).to eq("Your order Project was created")
       expect(mail.body.encoded).to include("Your order was created")
       expect(mail.body.encoded).to include("Order: Project")
-      expect(mail.body.encoded).to include("Status: Pending")
+      expect(mail.body.encoded).to include("Status: Placed")
     end
 
     it "sends a compact text email to the pm" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
       mail = described_class.project_created(project, recipient_role: :pm)
 
@@ -28,7 +28,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
       expect(mail.body.encoded).to include("New order created")
       expect(mail.body.encoded).to include("Order: Project")
       expect(mail.body.encoded).to include("Client: Client")
-      expect(mail.body.encoded).to include("Status: In progress")
+      expect(mail.body.encoded).to include("Status: Confirmed")
       expect(mail.body.encoded).to include("Budget:")
     end
   end
@@ -37,7 +37,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
       mail = described_class.project_accepted(project, recipient_role: :client)
 
@@ -50,7 +50,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the pm" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
       mail = described_class.project_accepted(project, recipient_role: :pm)
 
@@ -65,7 +65,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
 
       mail = described_class.project_rejected(project, recipient_role: :client)
 
@@ -78,7 +78,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the pm" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
 
       mail = described_class.project_rejected(project, recipient_role: :pm)
 
@@ -93,7 +93,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
 
       mail = described_class.project_cancelled(project, recipient_role: :client)
 
@@ -107,7 +107,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
       mail = described_class.project_refund_requested(project, recipient_role: :client)
 
@@ -122,7 +122,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
       mail = described_class.project_refund_approved(project, recipient_role: :client)
 
@@ -136,7 +136,7 @@ RSpec.describe Notifications::ProjectNotificationMailer do
     it "sends a compact text email to the client" do
       client = workspace_account(:client, name: "Client")
       pm = workspace_account(:pm, name: "PM")
-      project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
 
       mail = described_class.project_refund_rejected(project, recipient_role: :client)
 
