@@ -24,13 +24,16 @@ RSpec.describe "Order status badge realtime", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
+    create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
   end
 
   it "updates the client order badge when the pm changes the status" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment).update!(status: :succeeded)
 
     using_session(:client) do
       visit orders_path

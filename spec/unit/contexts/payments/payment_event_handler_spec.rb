@@ -4,10 +4,17 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::Handler do
   def build_payment(status: :processing)
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
 
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: status,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -16,7 +23,7 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::Handler do
       provider_reference: "fake-abc123"
     )
 
-    Payments::Domain::Entities::PaymentAttempt.create!(
+    Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord.create!(
       payment: payment,
       status: :submitted,
       provider: payment.provider,
@@ -24,7 +31,7 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::Handler do
       provider_reference: payment.provider_reference,
       request_payload: {
         payment_id: payment.id,
-        order_id: payment.project_id,
+        order_id: payment.order_id,
         amount_cents: payment.amount_cents,
         currency: payment.currency,
         idempotency_key: payment.idempotency_key
@@ -39,12 +46,12 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::Handler do
   end
 
   def build_event(payment:, event_type: "payment.succeeded", event_id: "evt_123", demo_fail_once: false, demo_fail_always: false)
-    Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: event_id,
       event_type: event_type,
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       payload: {
         "id" => event_id,
         "type" => event_type,
@@ -182,7 +189,7 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::Handler do
   it "processes a refunded event and marks the refund as refunded" do
     payment = build_payment
     refund = payment.refunds.create!(
-      payment_method_reference: payment.payment_method_reference || Payments::Domain::Entities::PaymentMethodReference.create!(payment: payment, provider: payment.provider, method_type: "card", reference: "pm_ref_123"),
+      payment_method_reference: payment.payment_method_reference || Payments::Infrastructure::Persistence::Payment::PaymentMethodReferenceRecord.create!(payment: payment, provider: payment.provider, method_type: "card", reference: "pm_ref_123"),
       provider: payment.provider,
       provider_reference: "refund-123",
       status: :refund_processing,

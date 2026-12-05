@@ -3,7 +3,7 @@ module Payments
     def payment_status_changed(intent, recipient_role:)
       @intent = intent
       @payment = intent.payment
-      @project = intent.project
+      @project = Ordering::Infrastructure::Persistence::Order::OrderRecord.find(intent.order_id)
       @recipient_role = recipient_role.to_s
 
       mail(to: recipient_email_for(recipient_role), subject: subject_for(intent, recipient_role))

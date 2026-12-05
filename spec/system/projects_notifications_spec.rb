@@ -13,17 +13,17 @@ RSpec.describe "PM notifications", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    VideoType.create!(name: "Social Cut", description: "Social edit", price_cents: 15_000, output_format: "mp4")
+    create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    create_offer_variant(key: "social_cut", name: "Social Cut", price_cents: 15_000)
   end
 
   it "shows unread notifications and lets the pm acknowledge them" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
-    notification = Notification.create!(project: project, pm: pm, kind: "project_created", body: "Unread PM notification")
-    Notification.create!(project: project, pm: pm, kind: "project_created", body: "Second unread notification")
-    Notification.create!(project: project, pm: pm, kind: "project_created", body: "Third unread notification")
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
+    notification = Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Unread PM notification")
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Second unread notification")
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Third unread notification")
 
     visit orders_path
 
@@ -64,8 +64,8 @@ RSpec.describe "PM notifications", type: :system, js: true do
   it "marks a pm toast as read when the order link is clicked" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Toast", raw_footage_url: "https://example.com/toast.mov", status: :in_progress)
-    notification = Notification.create!(project: project, pm: pm, kind: "project_created", body: "Unread PM notification")
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Toast", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/toast.mov" }, status: :confirmed)
+    notification = Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Unread PM notification")
 
     visit orders_path
 
@@ -82,8 +82,10 @@ RSpec.describe "PM notifications", type: :system, js: true do
   it "updates pm workspace order actions without a full reload" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Beta", raw_footage_url: "https://example.com/beta.mov", status: :pending)
-    project.video_type_selections.create!(video_type: VideoType.find_by!(name: "Highlight Reel"), quantity: 2)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Beta", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/beta.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 2, line_total_cents: variant.price_cents * 2)
+    Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment).update!(status: :succeeded)
 
     visit orders_path
 
@@ -126,7 +128,7 @@ RSpec.describe "PM notifications", type: :system, js: true do
 
     11.times do |index|
       travel_to (10 - index).minutes.ago do
-        Project.create!(owner: client, participant: pm, name: "Project #{index + 1}", raw_footage_url: "https://example.com/#{index + 1}.mov", status: :pending)
+        Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project #{index + 1}", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/#{index + 1}.mov" }, status: :placed)
       end
     end
 
@@ -157,7 +159,7 @@ RSpec.describe "PM notifications", type: :system, js: true do
 
     11.times do |index|
       travel_to (10 - index).minutes.ago do
-        Project.create!(owner: client, participant: pm, name: "Project #{index + 1}", raw_footage_url: "https://example.com/#{index + 1}.mov", status: :pending)
+        Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project #{index + 1}", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/#{index + 1}.mov" }, status: :placed)
       end
     end
 
@@ -184,15 +186,15 @@ RSpec.describe "PM notifications realtime", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
+    create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
   end
 
   it "refreshes the inbox when a notification is created or acknowledged" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, vertical_key: "media_editing", status: :draft)
     notification_body = "Project Gamma submitted for review"
-    highlight_reel = VideoType.find_by!(name: "Highlight Reel")
+    highlight_reel = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
 
     using_session(:pm) do
     visit orders_path
@@ -209,10 +211,10 @@ RSpec.describe "PM notifications realtime", type: :system, js: true do
 
     Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
-        project.update!(name: "Project Gamma", raw_footage_url: "https://example.com/gamma.mov")
-        project.video_type_selections.create!(video_type: highlight_reel, quantity: 2)
+        project.update!(name: "Project Gamma", custom_attributes: { "source_url" => "https://example.com/gamma.mov" })
+        project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => highlight_reel.id, "name" => highlight_reel.name, "price_cents" => highlight_reel.price_cents }, quantity: 2, line_total_cents: highlight_reel.price_cents * 2)
         project.submit!
-        Notification.create!(project: project, pm: pm, kind: "project_created", body: notification_body)
+        Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: notification_body)
       end
     end.join
 
@@ -223,7 +225,7 @@ RSpec.describe "PM notifications realtime", type: :system, js: true do
 
     Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
-        Notification.find_by!(project_id: project.id, pm_id: pm.id, body: notification_body).mark_as_read!
+        Notifications::Infrastructure::Persistence::NotificationRecord.find_by!(order_id: project.id, account_id: pm.id, body: notification_body).mark_as_read!
       end
     end.join
 

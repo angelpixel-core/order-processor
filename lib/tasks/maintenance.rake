@@ -1,5 +1,5 @@
 namespace :maintenance do
-  desc "Reset order-owned data and workspace fixtures while keeping video types"
+  desc "Reset order-owned data and workspace fixtures while keeping catalog offers"
   task reset_order_data: :environment do
     reset_order_data!
   end
@@ -10,17 +10,16 @@ def reset_order_data!
   confirm = ENV["CONFIRM"].to_s.upcase == "YES"
 
   tables = [
-    [ "clients", reset_data_model("clients") ],
-    [ "pms", reset_data_model("pms") ],
     [ "payment_webhook_event_attempts", Payments::Domain::Entities::PaymentWebhookEventAttempt ],
     [ "payment_notification_intents", Payments::Domain::Entities::PaymentNotificationIntent ],
     [ "payment_attempts", Payments::Domain::Entities::PaymentAttempt ],
     [ "payment_webhook_events", Payments::Domain::Entities::PaymentWebhookEvent ],
-    [ "comments", Comment ],
-    [ "notifications", Notification ],
-    [ "video_type_selections", VideoTypeSelection ],
+    [ "comments", Ordering::Infrastructure::Persistence::Order::CommentRecord ],
+    [ "notifications", Notifications::Infrastructure::Persistence::NotificationRecord ],
+    [ "order_lines", Ordering::Infrastructure::Persistence::Order::OrderLineRecord ],
+    [ "capacity_reservations", reset_data_model("capacity_reservations") ],
     [ "payments", Payments::Domain::Aggregates::Payment ],
-    [ "projects", Project ]
+    [ "orders", Ordering::Infrastructure::Persistence::Order::OrderRecord ]
   ]
 
   puts "Order data reset plan:"
@@ -46,7 +45,7 @@ def reset_order_data!
     end
   end
 
-  puts "Order data reset complete. Order data and demo workspace records were removed; video types were preserved."
+  puts "Order data reset complete. Order data and demo workspace records were removed; catalog offers were preserved."
 end
 
 def reset_data_model(table_name)

@@ -286,7 +286,7 @@ Payments docs are centralized at [Payments Index](../payments.md).
 
 ## 63
 
-- [ ] [Clean DB Baseline Squash, Agnostic Order Core & Pluggable Vertical Schemas](./063-agnostic-order-core-and-db-squash.md)
+- [x] [Clean DB Baseline Squash, Agnostic Order Core & Pluggable Vertical Schemas](./063-agnostic-order-core-and-db-squash.md)
 
 ## 64
 

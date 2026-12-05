@@ -9,10 +9,6 @@ module Identity
 
           belongs_to :organization, class_name: "Identity::Domain::Aggregates::Organization", optional: true
           has_one :tenant, through: :organization
-          has_many :owner_orders, class_name: "Order", foreign_key: :owner_account_id, dependent: :restrict_with_error
-          has_many :participant_orders, class_name: "Order", foreign_key: :participant_account_id, dependent: :restrict_with_error
-          has_many :notifications, class_name: "Notification", foreign_key: :account_id, dependent: :destroy
-          has_many :comments, class_name: "Comment", foreign_key: :author_account_id, dependent: :destroy
           has_many :memberships, class_name: "Identity::Domain::Aggregates::Membership", foreign_key: :account_id, dependent: :destroy
           has_many :users, through: :memberships
 
@@ -33,18 +29,6 @@ module Identity
 
           def pm?
             role_object.pm?
-          end
-
-          def projects
-            client? ? owner_orders : participant_orders
-          end
-
-          def owner_projects
-            owner_orders
-          end
-
-          def participant_projects
-            participant_orders
           end
 
           def membership_for(user)

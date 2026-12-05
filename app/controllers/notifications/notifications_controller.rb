@@ -10,8 +10,9 @@ module Notifications
     private
 
     def find_notification
-      workspace_for(:client).notifications.find_by(id: params[:id]) || workspace_for(:pm).notifications.find_by(id: params[:id]) ||
-        raise(ActiveRecord::RecordNotFound)
+      Notifications::Infrastructure::Persistence::NotificationRecord
+        .where(account_id: [ workspace_for(:client).id, workspace_for(:pm).id ])
+        .find(params[:id])
     end
   end
 end

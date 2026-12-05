@@ -34,14 +34,16 @@ RSpec.describe Payments::ProcessWebhookEventJob do
   end
 
   it "delegates to the payment event handler when the event exists" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(
-        owner: workspace_account(:client, name: "Client"),
-        participant: workspace_account(:pm, name: "PM"),
-        name: "Project",
-        raw_footage_url: "https://example.com/raw.mov",
-        status: :pending
-      ),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, name: "Client"),
+      participant: workspace_account(:pm, name: "PM"),
+      name: "Project",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -50,12 +52,12 @@ RSpec.describe Payments::ProcessWebhookEventJob do
       provider_reference: "fake-abc123"
     )
 
-    event = Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    event = Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: "evt_123",
       event_type: "payment.succeeded",
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       payload: {
         "id" => "evt_123",
         "type" => "payment.succeeded",
@@ -91,14 +93,16 @@ RSpec.describe Payments::ProcessWebhookEventJob do
   end
 
   it "retries the demo transient failure and eventually processes the event" do
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: Project.create!(
-        owner: workspace_account(:client, name: "Client"),
-        participant: workspace_account(:pm, name: "PM"),
-        name: "Project",
-        raw_footage_url: "https://example.com/raw.mov",
-        status: :pending
-      ),
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: workspace_account(:client, name: "Client"),
+      participant: workspace_account(:pm, name: "PM"),
+      name: "Project",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -107,12 +111,12 @@ RSpec.describe Payments::ProcessWebhookEventJob do
       provider_reference: "fake-abc123"
     )
 
-    event = Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    event = Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: "evt_demo_retry",
       event_type: "payment.succeeded",
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       payload: {
         "id" => "evt_demo_retry",
         "type" => "payment.succeeded",
@@ -128,7 +132,7 @@ RSpec.describe Payments::ProcessWebhookEventJob do
       received_at: Time.current
     )
 
-    perform_enqueued_jobs do
+    perform_enqueued_jobs(only: described_class) do
       described_class.perform_later(event.id)
     end
 

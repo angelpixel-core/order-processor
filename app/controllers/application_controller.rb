@@ -21,7 +21,11 @@ class ApplicationController < ActionController::Base
 
   def workspace_notifications_for(role)
     @workspace_notifications ||= {}
-    @workspace_notifications[role.to_sym] ||= workspace_for(role).notifications.unread.includes(project: role == :pm ? :owner : :participant).order(created_at: :desc)
+    @workspace_notifications[role.to_sym] ||= Notifications::Infrastructure::Persistence::NotificationRecord
+                                                .where(account_id: workspace_for(role).id)
+                                                .unread
+                                                .includes(order_record: role == :pm ? :owner : :participant)
+                                                .order(created_at: :desc)
   end
 
   def feature_enabled?(key)

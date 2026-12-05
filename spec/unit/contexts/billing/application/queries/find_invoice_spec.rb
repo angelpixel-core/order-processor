@@ -6,9 +6,16 @@ RSpec.describe Billing::Application::Queries::FindInvoice do
   it "finds an invoice by number" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    order = Order.create!(owner: client, participant: pm, name: "Project Draft", raw_footage_url: "https://example.com/draft.mov", status: :pending)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: order,
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project Draft",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/draft.mov" },
+      status: :placed
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,

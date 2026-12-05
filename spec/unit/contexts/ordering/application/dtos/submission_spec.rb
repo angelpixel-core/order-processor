@@ -1,16 +1,26 @@
 require "rails_helper"
 
 RSpec.describe Ordering::Application::DTOs::Submission do
-  it "derives order data from a project bridge" do
+  it "derives order data from an OrderRecord" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project.video_type_selections.create!(video_type: video_type, quantity: 2)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    order.order_line_records.create!(
+      offering_snapshot: { "name" => "Highlight Reel", "price_cents" => 25_000 },
+      quantity: 2,
+      line_total_cents: 50_000
+    )
 
-    submission = described_class.from_order(project, fulfillment_account: pm)
+    submission = described_class.from_order(order, fulfillment_account: pm)
 
-    expect(submission.order).to eq(project)
+    expect(submission.order).to eq(order)
     expect(submission.fulfillment_account).to eq(pm)
     expect(submission.customer_snapshot.name).to eq("Client")
     expect(submission.line_items.count).to eq(1)

@@ -30,11 +30,15 @@ module Ordering
     end
 
     def create_comment_notification!(comment)
-      if comment.author.pm?
-        Notification.create!(project: @project, client: @project.owner, kind: "comment_created", body: "New comment from PM on #{@project.name.presence || 'Untitled project'}.")
-      else
-        Notification.create!(project: @project, pm: @project.participant, kind: "comment_created", body: "New comment from client on #{@project.name.presence || 'Untitled project'}.")
-      end
+      recipient = comment.author.pm? ? @project.owner : @project.participant
+      sender_label = comment.author.pm? ? "PM" : "client"
+
+      Notifications::Infrastructure::Persistence::NotificationRecord.create!(
+        order_id: @project.id,
+        account: recipient,
+        kind: "comment_created",
+        body: "New comment from #{sender_label} on #{@project.name.presence || 'Untitled order'}."
+      )
     end
 
     def project_repository

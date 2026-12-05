@@ -5,7 +5,7 @@ export function subscribeToNotifications(consumer, { role }) {
   const connectedKey = `${role}WorkspaceNotificationsConnected`
   const receivedKey = `${role}WorkspaceNotificationsReceived`
 
-  return consumer.subscriptions.create({ channel: "NotificationsChannel", role }, {
+  return consumer.subscriptions.create({ channel: "Notifications::NotificationsChannel", role }, {
     connected() {
       document.documentElement.dataset[connectedKey] = "true"
     },

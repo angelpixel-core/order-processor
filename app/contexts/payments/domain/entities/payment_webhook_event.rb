@@ -5,7 +5,7 @@ module Payments
         STATUSES = %w[received processed failed].freeze
 
         attr_reader :id, :provider, :provider_event_id, :event_type, :status,
-                    :payload, :signature, :payment_id, :project_id, :received_at,
+                    :payload, :signature, :payment_id, :order_id, :received_at,
                     :processed_at, :processing_attempts_count, :last_attempted_at,
                     :last_failure_at, :last_failure_message, :failure_reason_code,
                     :error_message, :created_at, :updated_at
@@ -19,6 +19,7 @@ module Payments
           payload: {},
           signature: nil,
           payment_id: nil,
+          order_id: nil,
           project_id: nil,
           received_at: nil,
           processed_at: nil,
@@ -39,7 +40,7 @@ module Payments
           @payload = (payload || {}).to_h
           @signature = signature
           @payment_id = payment_id
-          @project_id = project_id
+          @order_id = order_id || project_id
           @received_at = received_at || Time.current
           @processed_at = processed_at
           @processing_attempts_count = processing_attempts_count.to_i

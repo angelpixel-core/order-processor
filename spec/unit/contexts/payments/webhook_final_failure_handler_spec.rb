@@ -4,10 +4,17 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::FinalFailureH
   def build_payment(status: :processing)
     client = workspace_account(:client, email: "client@example.com", name: "Client")
     pm = workspace_account(:pm, email: "pm@example.com", name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
 
-    Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: status,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -18,7 +25,7 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::FinalFailureH
   end
 
   def build_payment_attempt(payment)
-    Payments::Domain::Entities::PaymentAttempt.create!(
+    Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord.create!(
       payment: payment,
       status: :submitted,
       provider: payment.provider,
@@ -26,7 +33,7 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::FinalFailureH
       provider_reference: payment.provider_reference,
       request_payload: {
         payment_id: payment.id,
-        order_id: payment.project_id,
+        order_id: payment.order_id,
         amount_cents: payment.amount_cents,
         currency: payment.currency,
         idempotency_key: payment.idempotency_key
@@ -39,12 +46,12 @@ RSpec.describe Payments::Infrastructure::Inbound::Webhooks::Event::FinalFailureH
   end
 
   def build_event(payment:, event_id: "evt_123", demo_fail_once: false)
-    Payments::Domain::Entities::PaymentWebhookEvent.create!(
+    Payments::Infrastructure::Persistence::Webhook::Event::PaymentWebhookEventRecord.create!(
       provider: "fake",
       provider_event_id: event_id,
       event_type: "payment.succeeded",
       payment: payment,
-      project: payment.project,
+      order_id: payment.order_id,
       payload: {
         "id" => event_id,
         "type" => "payment.succeeded",

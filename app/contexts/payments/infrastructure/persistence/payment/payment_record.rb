@@ -5,7 +5,7 @@ module Payments
         class PaymentRecord < ApplicationRecord
           self.table_name = "payments"
 
-          belongs_to :project, class_name: "Order", foreign_key: :project_id
+          validates :order_id, presence: true
           has_one_attached :invoice_document
           has_many :payment_attempts, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentAttemptRecord", foreign_key: :payment_id, dependent: :destroy
           has_one :payment_method_reference, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentMethodReferenceRecord", foreign_key: :payment_id, dependent: :destroy
@@ -27,7 +27,7 @@ module Payments
           validates :amount_cents, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
           validates :currency, presence: true
           validates :provider_reference, uniqueness: true, allow_nil: true
-          validate :only_one_active_payment_per_project, on: :create
+          validate :only_one_active_payment_per_order, on: :create
 
           scope :active, -> { where(status: ACTIVE_STATUSES) }
 
@@ -68,16 +68,6 @@ module Payments
             Payments::Domain::ValueObjects::PaymentProviderReference.new(provider_reference)
           end
 
-          def order
-            project
-          end
-
-          def order=(value)
-            self.project = value
-          end
-
-          private
-
           def normalize_provider
             self.provider = provider.to_s.strip.presence || "fake"
           end
@@ -86,9 +76,10 @@ module Payments
             self.currency = currency.to_s.strip.upcase.presence || "USD"
           end
 
-          def only_one_active_payment_per_project
+          def only_one_active_payment_per_order
             return unless active?
-            return unless project&.payments&.active&.exists?
+            return if order_id.blank?
+            return unless self.class.where(order_id: order_id).active.exists?
 
             errors.add(:base, "Order already has an active payment")
           end

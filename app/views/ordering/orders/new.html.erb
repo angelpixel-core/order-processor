@@ -22,8 +22,10 @@
     </div>
   <% end %>
 
-  <%= form_with model: @project, url: orders_path, data: { action: "submit->order-form#submit" } do |form| %>
-    <%= hidden_field_tag "project[selections_json]", "[]", data: { order_form_target: "selectionsJson" } %>
+  <% order_form = @order_form || Ordering::OrderFormPresenter.new(project: @project, path: orders_path, offer: @active_offer || @offers&.first, context: :new) %>
+  <%= form_with model: @project, scope: order_form.param_key, url: orders_path, data: { action: "submit->order-form#submit" } do |form| %>
+    <%= hidden_field_tag order_form.field_name(:selections_json), "[]", data: { order_form_target: "selectionsJson" } %>
+    <%= hidden_field_tag order_form.field_name(:vertical_key), order_form.vertical_key %>
 
     <div class="order-layout">
       <div class="order-layout-main">
@@ -36,12 +38,7 @@
               <%= form.text_field :name, class: "form-control", placeholder: "Order name", data: { order_form_target: "name", action: "input->order-form#syncFields" } %>
             </div>
 
-            <div class="mb-0">
-              <%= form.label :raw_footage_url, "Raw footage URL", class: "form-label" %>
-              <%= form.url_field :raw_footage_url, class: "form-control", placeholder: "https://...", data: { order_form_target: "rawFootageUrl", action: "input->order-form#syncFields blur->order-form#validateRawFootageUrl" }, aria: { describedby: "raw-footage-url-feedback" } %>
-              <div id="raw-footage-url-feedback" class="invalid-feedback d-none" data-order-form-target="rawFootageUrlFeedback"></div>
-              <div id="raw-footage-preview" class="raw-footage-preview mt-3" data-order-form-target="rawFootagePreview" aria-live="polite" aria-atomic="true"></div>
-            </div>
+            <%= render "vertical_input_fields", order_form: order_form %>
           </div>
         </div>
 

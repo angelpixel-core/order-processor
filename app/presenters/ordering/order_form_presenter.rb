@@ -1,13 +1,32 @@
 module Ordering
   class OrderFormPresenter
-    attr_reader :project, :path, :param_key, :context, :fields
+    attr_reader :project, :path, :offer, :param_key, :context, :fields
 
-    def initialize(project:, path:, context: :edit, param_key: :project, fields: Fields.new)
+    def initialize(project:, path:, offer: nil, context: :edit, param_key: :project, fields: Fields.new)
       @project = project
       @path = path
+      @offer = offer
       @context = context.to_sym
       @param_key = param_key
       @fields = fields
+    end
+
+    def vertical_key
+      offer&.vertical_key.presence || project&.vertical_key.presence || "media_editing"
+    end
+
+    def input_schema
+      Catalog::Domain::Verticals::SchemaRegistry.schema_for(vertical_key: vertical_key, offer: offer)
+    end
+
+    def custom_attribute_field_name(key)
+      "#{param_key}[custom_attributes][#{key}]"
+    end
+
+    def custom_attribute_value(key)
+      return nil unless project.respond_to?(:custom_attributes_hash)
+
+      project.custom_attributes_hash[key.to_s]
     end
 
     def title

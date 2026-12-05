@@ -7,16 +7,16 @@
 # --- Phase 1: Identity & Multi-Tenancy ---
 
 tenant = Identity::Domain::Aggregates::Tenant.find_or_create_by!(slug: "default") do |t|
-  t.name = "Wanderlust Default Tenant"
+  t.name = "Default Platform Tenant"
 end
 
-organization = Identity::Domain::Aggregates::Organization.find_or_create_by!(slug: "wanderlust-videos", tenant_id: tenant.id) do |o|
-  o.name = "Wanderlust Videos"
+organization = Identity::Domain::Aggregates::Organization.find_or_create_by!(slug: "default-org", tenant_id: tenant.id) do |o|
+  o.name = "Default Organization"
 end
 
 pm_email = ENV.fetch("DEFAULT_PM_WORKSPACE_EMAIL", "pm@example.com")
 pm_user = Identity::Domain::Aggregates::User.find_or_create_by!(email: pm_email) do |u|
-  u.name = "Default Project Manager"
+  u.name = "Default Operator"
   u.notification_settings = {}
 end
 
@@ -31,7 +31,7 @@ end
 
 client_email = ENV.fetch("DEFAULT_CLIENT_WORKSPACE_EMAIL", "client@example.com")
 client_user = Identity::Domain::Aggregates::User.find_or_create_by!(email: client_email) do |u|
-  u.name = "Default Client"
+  u.name = "Default Customer"
   u.notification_settings = {}
 end
 
@@ -44,58 +44,17 @@ Identity::Domain::Aggregates::Membership.find_or_create_by!(user_id: client_user
   m.role = "client"
 end
 
-# --- Phase 2: Catalog & Legacy Offerings Sync ---
+# --- Phase 2: Sample Data (Draft Order) ---
 
-video_types = [
-  { name: "Social Cut", description: "Short-form edit for social channels", price_cents: 15_000, output_format: "mp4" },
-  { name: "Highlight Reel", description: "Polished highlight package", price_cents: 25_000, output_format: "mp4" }
-]
-
-video_types.each do |attrs|
-  VideoType.find_or_create_by!(name: attrs[:name]) do |video_type|
-    video_type.description = attrs[:description]
-    video_type.price_cents = attrs[:price_cents]
-    video_type.output_format = attrs[:output_format]
-  end
+Ordering::Infrastructure::Persistence::Order::OrderRecord.find_or_create_by!(
+  owner_account_id: client_account.id,
+  participant_account_id: pm_account.id,
+  name: "Seed Order"
+) do |order|
+  order.vertical_key = "media_editing"
+  order.custom_attributes = {
+    "source_url" => "https://example.com/raw-footage.mov",
+    "editing_instructions" => "Sample draft order"
+  }
+  order.status = "draft"
 end
-
-video_editing_offer = Offer.find_or_create_by!(key: "video_editing") do |record|
-  record.name = "Video Editing"
-  record.description = "Video editing services"
-  record.active = true
-end
-
-video_type_item = OfferItemType.find_or_create_by!(key: "video_type") do |record|
-  record.name = "Video Type"
-  record.description = "Selectable video editing component"
-  record.input_kind = "selection"
-  record.active = true
-end
-
-OfferItemTypeAssignment.find_or_create_by!(offer_id: video_editing_offer.id, offer_item_type_id: video_type_item.id) do |assignment|
-  assignment.required = true
-  assignment.position = 1
-  assignment.min_selections = 1
-  assignment.max_selections = 10
-end
-
-VideoType.order(:name).each_with_index do |existing_video_type, index|
-  OfferVariant.find_or_create_by!(offer_id: video_editing_offer.id, key: existing_video_type.name.parameterize(separator: "_")) do |variant|
-    variant.offer_item_type_id = video_type_item.id
-    variant.name = existing_video_type.name
-    variant.description = existing_video_type.description
-    variant.price_cents = existing_video_type.price_cents
-    variant.output_format = existing_video_type.output_format
-    variant.active = true
-    variant.position = index + 1
-  end
-end
-
-# --- Phase 3: Sample Data (Draft Project / Order) ---
-
-Project.find_or_create_by!(owner_account_id: client_account.id, participant_account_id: pm_account.id, name: "Seed Project") do |project|
-  project.raw_footage_url = "https://example.com/raw-footage.mov"
-  project.status = "draft"
-end
-
-puts "Seed data successfully populated!"

@@ -12,7 +12,7 @@ depends_on:
   - order-processor-rebranding-and-sanitization
 order: 63
 phase: work-items
-status: pending
+status: done
 title: Clean DB Baseline Squash, Agnostic Order Core & Pluggable Vertical Schemas
 ---
 
@@ -20,9 +20,9 @@ title: Clean DB Baseline Squash, Agnostic Order Core & Pluggable Vertical Schema
 
 ## Goal
 
-- [ ] Replace the 28 incremental historical migrations with a clean, context-organized database baseline centered on `orders` (eliminating `projects`, `clients`, `pms`, `video_types`, `video_type_selections`, `source_videos`, and `project_id` foreign keys).
-- [ ] Remove legacy compatibility shims in `app/models/` (`Project`, `Offering`, `OfferingVariant`, `VideoType`, `VideoTypeSelection`) and consolidate remaining persistence models under `app/contexts/*/infrastructure/persistence/`.
-- [ ] Generalize the ordering & catalog core to be 100% industry-agnostic by replacing hardcoded video/footage columns with structured `custom_attributes` / `inputs` JSON validated against pluggable vertical/offer schemas (`media_editing` and `ecommerce` as built-in example presets).
+- [x] Replace the 28 incremental historical migrations with a clean, context-organized database baseline centered on `orders` (eliminating `projects`, `clients`, `pms`, `video_types`, `video_type_selections`, `source_videos`, and `project_id` foreign keys).
+- [x] Remove legacy compatibility shims in `app/models/` (`Project`, `Offering`, `OfferingVariant`, `VideoType`, `VideoTypeSelection`) and consolidate remaining persistence models under `app/contexts/*/infrastructure/persistence/`.
+- [x] Generalize the ordering & catalog core to be 100% industry-agnostic by replacing hardcoded video/footage columns with structured `custom_attributes` / `inputs` JSON validated against pluggable vertical/offer schemas (`media_editing` and `ecommerce` as built-in example presets).
 
 ## Scope
 
@@ -40,14 +40,14 @@ title: Clean DB Baseline Squash, Agnostic Order Core & Pluggable Vertical Schema
 
 ## Checklist
 
-- [ ] Squash `db/migrate/` into clean baseline migrations per bounded context using canonical table/column names (`orders`, `order_id`, `owner_account_id`, `participant_account_id`).
-- [ ] Drop legacy tables (`projects`, `clients`, `pms`, `video_types`, `video_type_selections`, `source_videos`) and compatibility shims (`Project`, `Offering`, `OfferingVariant`, `VideoType`, `VideoTypeSelection`).
-- [ ] Move remaining ActiveRecord models (`Order`, `Comment`, `Notification`, `Offer*`) out of `app/models/` into their respective `infrastructure/persistence/` layers.
-- [ ] Introduce pluggable vertical/offer schema definitions (`vertical_key`, `input_schema` / `custom_attributes` JSON) with dynamic form fields and card/detail presenters.
-- [ ] Provide `media_editing` (including URL metadata/preview parsing) and `ecommerce` (generic SKU/product attributes) as vertical presets in `db/seeds.rb` / `db/data/`.
+- [x] Squash `db/migrate/` into clean baseline migrations per bounded context using canonical table/column names (`orders`, `order_id`, `owner_account_id`, `participant_account_id`).
+- [x] Drop legacy tables (`projects`, `clients`, `pms`, `video_types`, `video_type_selections`, `source_videos`) and compatibility shims (`Project`, `Offering`, `OfferingVariant`, `VideoType`, `VideoTypeSelection`).
+- [x] Move remaining ActiveRecord models (`Order`, `Comment`, `Notification`, `Offer*`) out of `app/models/` into their respective `infrastructure/persistence/` layers.
+- [x] Introduce pluggable vertical/offer schema definitions (`vertical_key`, `input_schema` / `custom_attributes` JSON) with dynamic form fields and card/detail presenters.
+- [x] Provide `media_editing` (including URL metadata/preview parsing) and `ecommerce` (generic SKU/product attributes) as vertical presets in `db/seeds.rb` / `db/data/`.
 
 ## Validation
 
-- [ ] Clean database recreation (`make db/setup` and `rails db:migrate:with_data`) succeeds from scratch on MySQL.
-- [ ] `make lint` (`rubocop`, `brakeman`, `zeitwerk:check`, `packwerk check`) passes with 0 offenses.
-- [ ] Full unit, integration, and system test suites pass with 0 failures.
+- [x] Clean database recreation (`make db/setup` and `rails db:migrate:with_data`) succeeds from scratch on MySQL.
+- [x] `make lint` (`rubocop`, `brakeman`, `zeitwerk:check`, `packwerk check`) passes with 0 offenses.
+- [x] Full unit, integration, and system test suites pass with 0 failures.

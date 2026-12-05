@@ -8,10 +8,10 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentRecord do
   it "belongs to a project and keeps historical payments while only one is active" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Order", vertical_key: "generic", status: :draft)
 
     historical = described_class.create!(
-      project: project,
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: "payment-history-1",
@@ -20,7 +20,7 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentRecord do
     )
 
     active = described_class.create!(
-      project: project,
+      order_id: order.id,
       status: :pending,
       provider: "fake",
       idempotency_key: "payment-active-1",
@@ -28,12 +28,12 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentRecord do
       currency: "usd"
     )
 
-    expect(historical.project).to eq(project)
+    expect(historical.order_id).to eq(order.id)
     expect(active).to be_active
-    expect(project.active_payment).to eq(active)
+    expect(order.active_payment).to eq(active)
 
     duplicate_active = described_class.new(
-      project: project,
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: "payment-active-2",
@@ -48,10 +48,10 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentRecord do
   it "rejects duplicate idempotency keys" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Order", vertical_key: "generic", status: :draft)
 
     described_class.create!(
-      project: project,
+      order_id: order.id,
       status: :pending,
       provider: "fake",
       idempotency_key: "same-key",
@@ -60,7 +60,7 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentRecord do
     )
 
     duplicate = described_class.new(
-      project: project,
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: "same-key",
@@ -75,9 +75,9 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentRecord do
   it "does not trigger invoice generation directly on record update" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Order", vertical_key: "generic", status: :draft)
     payment = described_class.create!(
-      project: project,
+      order_id: order.id,
       status: :processing,
       provider: "fake",
       idempotency_key: "invoice-job-1",

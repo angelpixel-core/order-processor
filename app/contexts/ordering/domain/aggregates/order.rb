@@ -2,10 +2,10 @@ module Ordering
   module Domain
     module Aggregates
       class Order
-        attr_reader :id, :uid, :customer_snapshot, :line_items, :source_video, :status, :payment_status, :production_status, :delivery_status
+        attr_reader :id, :uid, :vertical_key, :custom_attributes, :customer_snapshot, :line_items, :source_video, :status, :payment_status, :production_status, :delivery_status
 
-        def self.draft(customer_snapshot: nil, line_items: [], order_lines: nil, source_video: nil)
-          new(customer_snapshot:, line_items:, order_lines:, source_video:).tap do |order|
+        def self.draft(customer_snapshot: nil, line_items: [], order_lines: nil, source_video: nil, vertical_key: "generic", custom_attributes: {})
+          new(customer_snapshot:, line_items:, order_lines:, source_video:, vertical_key:, custom_attributes:).tap do |order|
             order.send(:record_event, Ordering::Domain::Events::OrderDraftedEvent.new(order: order))
           end
         end
@@ -13,6 +13,8 @@ module Ordering
         def initialize(
           id: nil,
           uid: nil,
+          vertical_key: "generic",
+          custom_attributes: {},
           customer_snapshot: nil,
           line_items: nil,
           order_lines: [],
@@ -24,6 +26,8 @@ module Ordering
         )
           @id = id && Ordering::Domain::ValueObjects::OrderID.parse(id).to_i
           @uid = build_uid(uid, @id)
+          @vertical_key = vertical_key.to_s.presence || "generic"
+          @custom_attributes = (custom_attributes || {}).stringify_keys
           @customer_snapshot = build_customer_snapshot(customer_snapshot)
           @line_items = Array(line_items.presence || order_lines).map { |line| build_line_item(line) }
           @source_video = build_source_video(source_video)
@@ -204,6 +208,8 @@ module Ordering
           {
             id: id,
             uid: uid&.to_s,
+            vertical_key: vertical_key,
+            custom_attributes: custom_attributes,
             customer_snapshot: customer_snapshot&.to_h,
             line_items: line_items.map(&:to_h),
             order_lines: line_items.map(&:to_h),

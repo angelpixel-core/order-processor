@@ -11,7 +11,10 @@ module WorkspaceProjectShell
   def index
     status_order = Arel.sql("CASE status WHEN 'draft' THEN 0 WHEN 'pending' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'completed' THEN 3 ELSE 4 END")
 
-    @projects = workspace_for(:client).projects.includes(video_type_selections: :video_type).order(status_order, created_at: :desc)
+    @projects = Ordering::Infrastructure::Persistence::Order::OrderRecord
+                  .where(owner_account_id: workspace_for(:client).id)
+                  .includes(:order_line_records)
+                  .order(status_order, created_at: :desc)
 
     @workspace_table_query = ::Ordering::Application::Queries::ListingQuery.new(params)
     @workspace_sort = @workspace_table_query.sort.presence || "created_at"
@@ -25,7 +28,7 @@ module WorkspaceProjectShell
     @project = project_repository.find_for_show(params[:id])
     @payments = @project.payments.includes(:payment_attempts, :refunds).order(created_at: :desc)
     @comments = @project.comments.chronological.includes(:author_account)
-    @comment = Comment.new
+    @comment = Ordering::Infrastructure::Persistence::Order::CommentRecord.new
   end
 
   def new
@@ -134,7 +137,13 @@ module WorkspaceProjectShell
   end
 
   def project_attributes
-    params.require(:project).permit(:name, :raw_footage_url)
+    permitted = params.require(:project).permit(:name, :vertical_key, :raw_footage_url, custom_attributes: {}).to_h
+    if permitted.key?("raw_footage_url")
+      raw_url = permitted.delete("raw_footage_url")
+      permitted["custom_attributes"] ||= {}
+      permitted["custom_attributes"]["source_url"] ||= raw_url
+    end
+    permitted
   end
 
   def parsed_selections
@@ -153,7 +162,7 @@ module WorkspaceProjectShell
   end
 
   def selections_json_for(project)
-    project.video_type_selections.includes(:video_type).map do |selection|
+    project.order_line_records.map do |selection|
       {
         offer_variant_id: selection.offer_variant_id,
         offer_variant_name: selection.offer_variant_name,
@@ -168,7 +177,14 @@ module WorkspaceProjectShell
   end
 
   def order_form_for(project)
-    Ordering::OrderFormPresenter.new(project:, path: order_path(project))
+    Ordering::OrderFormPresenter.new(project:, path: order_path(project), offer: active_offer_for(project))
+  end
+
+  def active_offer_for(project)
+    return @active_offer if defined?(@active_offer) && @active_offer.present?
+
+    offers = Array(@offers)
+    offers.find { |offer| offer.vertical_key == project&.vertical_key } || offers.first
   end
 
   def process_workspace_action(event:, success_notice:, stale_alert:)
@@ -176,7 +192,7 @@ module WorkspaceProjectShell
 
     if result.success?
       respond_workspace_action_success(success_notice)
-      Notification.broadcast_refresh_for(@workspace_project.participant) if result.data.fetch(:broadcast_refresh, false)
+      Notifications::Infrastructure::Persistence::NotificationRecord.broadcast_refresh_for(@workspace_project.participant) if result.data.fetch(:broadcast_refresh, false)
     else
       respond_workspace_action_stale(stale_alert)
     end
@@ -203,6 +219,8 @@ module WorkspaceProjectShell
   end
 
   def load_offer_catalog
+    @offers = Catalog::Infrastructure::Persistence::OfferRecord.active.order(:id)
+    @active_offer = @offers.find { |offer| offer.key == params[:offer_key] } if params[:offer_key].present?
     result = Catalog::Application::Queries::ListPublicVideoTypes.call(account: workspace_for(:client))
     @offer_catalog = Catalog::OfferCatalogPresenter.new(variants: result.data.fetch(:video_types))
   end
@@ -223,7 +241,7 @@ module WorkspaceProjectShell
 
   def workspace_row_action_payload
     {
-      project_id: @workspace_project.id,
+      order_id: @workspace_project.id,
       status_badge_text: @workspace_project.status_badge_text,
       status_badge_class: @workspace_project.status_badge_class,
       payment_badge_text: @workspace_project.payment_badge_text,

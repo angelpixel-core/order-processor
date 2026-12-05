@@ -8,7 +8,6 @@ module Payments
           STATUSES = %w[pending sent failed].freeze
 
           belongs_to :payment, class_name: "Payments::Infrastructure::Persistence::Payment::PaymentRecord"
-          belongs_to :project, class_name: "Order", foreign_key: :project_id
 
           after_commit :enqueue_dispatch_job, on: :create
 
@@ -16,6 +15,7 @@ module Payments
           before_validation :normalize_payload
           before_validation :stamp_scheduled_at, on: :create
 
+          validates :order_id, presence: true
           validates :event_type, presence: true
           validates :from_status, presence: true
           validates :to_status, presence: true
@@ -43,14 +43,6 @@ module Payments
 
           def failed?
             status == "failed"
-          end
-
-          def order
-            project
-          end
-
-          def order=(value)
-            self.project = value
           end
 
           private

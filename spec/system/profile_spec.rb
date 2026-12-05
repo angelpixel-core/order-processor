@@ -6,7 +6,7 @@ RSpec.describe "Profile page", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
+    create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
   end
 
   it "renders the current client profile and token controls" do

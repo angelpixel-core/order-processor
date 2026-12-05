@@ -8,9 +8,9 @@ RSpec.describe Payments::Infrastructure::Persistence::Payment::PaymentAttemptRec
   it "belongs to a payment and requires unique idempotency keys" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, status: :draft)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Order", vertical_key: "generic", status: :draft)
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :pending,
       provider: "fake",
       idempotency_key: "payment-key",

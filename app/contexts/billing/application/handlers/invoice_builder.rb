@@ -14,10 +14,10 @@ module Billing
           Billing::Domain::Aggregates::Invoice.new(
             payment_id: payment.id,
             number: invoice_number,
-            order_id: payment.project.id,
-            order_name: payment.project.name,
-            recipient_name: payment.project.owner.name,
-            recipient_email: payment.project.owner.email,
+            order_id: order.id,
+            order_name: order.name,
+            recipient_name: order.owner.name,
+            recipient_email: order.owner.email,
             lines: invoice_lines,
             content: render_content,
             content_type: "text/html",
@@ -33,9 +33,13 @@ module Billing
           payment.invoice_number.presence || "INV-#{payment.id.to_s.rjust(7, '0')}"
         end
 
+        def order
+          @order ||= Ordering::Infrastructure::Persistence::Order::OrderRecord.includes(:owner, :order_line_records).find(payment.order_id)
+        end
+
         def invoice_lines
-          payment.project.video_type_selections.includes(:video_type).map do |selection|
-            Billing::Domain::Entities::InvoiceLine.from_selection(selection)
+          order.order_line_records.map do |line|
+            Billing::Domain::Entities::InvoiceLine.from_selection(line)
           end
         end
 
@@ -48,8 +52,8 @@ module Billing
             <html>
               <body>
                 <h1>Invoice #{invoice_number}</h1>
-                <p>Order: #{payment.project.name}</p>
-                <p>Owner: #{payment.project.owner.name}</p>
+                <p>Order: #{order.name}</p>
+                <p>Owner: #{order.owner.name}</p>
                 <p>Payment ID: #{payment.id}</p>
                 <p>Provider reference: #{payment.provider_reference}</p>
                 <p>Amount: #{payment.currency} #{format_money(payment.amount_cents)}</p>

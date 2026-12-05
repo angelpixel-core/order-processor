@@ -4,9 +4,20 @@ RSpec.describe Ordering::Application::Commands::ProcessSubmission do
   it "enqueues invoice and notification jobs from the success checkpoint" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    project.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 1,
+      line_total_cents: variant.price_cents
+    )
 
     submission = Ordering::Application::DTOs::Submission.from_order(project, fulfillment_account: pm)
     payment = instance_double(Payments::Domain::Aggregates::Payment, id: 789, active?: true)
@@ -40,9 +51,20 @@ RSpec.describe Ordering::Application::Commands::ProcessSubmission do
   it "does not enqueue follow-up jobs when the checkpoint fails" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Order",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :placed
+    )
+    variant = create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    project.order_line_records.create!(
+      offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents },
+      quantity: 1,
+      line_total_cents: variant.price_cents
+    )
 
     submission = Ordering::Application::DTOs::Submission.from_order(project, fulfillment_account: pm)
     payment = instance_double(Payments::Domain::Aggregates::Payment, id: 790, active?: false)

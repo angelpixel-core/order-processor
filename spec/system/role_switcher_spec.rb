@@ -6,24 +6,26 @@ RSpec.describe "Role switcher", type: :system, js: true do
 
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    Project.create!(
+    create_offer_variant(name: "Highlight Reel", price_cents: 25_000)
+    Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
       owner: find_workspace_account(:client),
       participant: find_workspace_account(:pm),
       name: "Project Alpha",
-      raw_footage_url: "https://example.com/raw.mov",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
       status: :draft
     )
-    Project.create!(
+    beta = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
       owner: find_workspace_account(:client),
       participant: find_workspace_account(:pm),
       name: "Project Beta",
-      raw_footage_url: "https://example.com/beta.mov",
-      status: :pending
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/beta.mov" },
+      status: :placed
     )
-    Notification.create!(
-      project: Project.find_by!(name: "Project Beta"),
-      pm: find_workspace_account(:pm, email: "pm@example.com"),
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(
+      order_id: beta.id,
+      account: find_workspace_account(:pm, email: "pm@example.com"),
       kind: "project_created",
       body: "Unread PM notification"
     )

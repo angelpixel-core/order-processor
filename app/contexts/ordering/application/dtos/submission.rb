@@ -34,8 +34,8 @@ module Ordering
 
         def line_items
           return order.line_items if order.respond_to?(:line_items)
+          return order.order_line_records if order.respond_to?(:order_line_records)
           return order.order_lines if order.respond_to?(:order_lines)
-          return order.video_type_selections if order.respond_to?(:video_type_selections)
 
           []
         end
@@ -44,6 +44,18 @@ module Ordering
           return order.source_video if order.respond_to?(:source_video)
 
           nil
+        end
+
+        def vertical_key
+          return order.vertical_key if order.respond_to?(:vertical_key)
+
+          "generic"
+        end
+
+        def custom_attributes
+          return order.custom_attributes if order.respond_to?(:custom_attributes)
+
+          {}
         end
 
         def total_cents

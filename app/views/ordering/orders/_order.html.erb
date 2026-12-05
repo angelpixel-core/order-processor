@@ -3,16 +3,13 @@
     <div class="card-body">
       <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
         <% details_path = project.draft? ? edit_order_path(project) : order_path(project) %>
-        <% show_raw_footage_url = !project.raw_footage_previewable? %>
         <div>
           <h2 class="h5 mb-1">
             <%= link_to details_path, class: "client-order-title-link text-reset text-decoration-none", data: { role_scope: "client" } do %>
               <%= project.name.presence || "Untitled order" %>
             <% end %>
           </h2>
-          <% if show_raw_footage_url %>
-            <p class="mb-0 text-body-secondary"><%= project.raw_footage_url.presence || "No footage URL yet" %></p>
-          <% end %>
+          <p class="mb-0 text-body-secondary small"><%= project.vertical_key.humanize %></p>
         </div>
         <div class="d-flex flex-column align-items-end gap-2">
           <div id="<%= project.status_badge_dom_id %>">
@@ -24,16 +21,16 @@
         </div>
       </div>
 
-      <%= render "raw_footage_preview", project: project, parent_host: request.host, preview_mode: :card if project.raw_footage_previewable? %>
+      <%= render "vertical_attributes_preview", project: project, parent_host: request.host, preview_mode: :card %>
 
       <div class="mb-3">
         <p class="text-uppercase small text-body-secondary mb-2">Selected options</p>
-        <% if project.video_types.any? %>
+        <% if project.order_line_records.any? %>
           <ul class="list-unstyled mb-0">
-            <% project.video_type_selections.each do |selection| %>
+            <% project.order_line_records.each do |line| %>
               <li class="d-flex justify-content-between gap-3 py-1">
-                <span><%= selection.video_type.name %></span>
-                <span class="text-body-secondary">Qty <%= selection.quantity %></span>
+                <span><%= line.offer_variant_name %></span>
+                <span class="text-body-secondary">Qty <%= line.quantity %></span>
               </li>
             <% end %>
           </ul>

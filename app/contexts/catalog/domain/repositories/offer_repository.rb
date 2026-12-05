@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Catalog
   module Domain
     module Repositories
@@ -15,11 +17,11 @@ module Catalog
         end
 
         def self.find_variant_by_id(id)
-          OfferVariant.includes(:offer, :offer_item_type).find_by(id: id)
+          Catalog::Infrastructure::Persistence::OfferVariantRecord.includes(:offer, :offer_item_type).find_by(id: id)
         end
 
         def self.all_variants
-          OfferVariant.includes(:offer, :offer_item_type).order(:name)
+          Catalog::Infrastructure::Persistence::OfferVariantRecord.includes(:offer, :offer_item_type).order(:name)
         end
 
         def self.public_variants
@@ -28,11 +30,11 @@ module Catalog
         end
 
         def self.all_offers
-          Offer.includes(:offer_item_type_assignments, :offer_variants).order(:name)
+          Catalog::Infrastructure::Persistence::OfferRecord.includes(:offer_item_type_assignments, :offer_variants).order(:name)
         end
 
         def self.find_offer_by_key(key)
-          Offer.find_by(key: key)
+          Catalog::Infrastructure::Persistence::OfferRecord.find_by(key: key)
         end
       end
     end

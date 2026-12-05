@@ -6,17 +6,17 @@ RSpec.describe "Orders requests (detailed)" do
   before do
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    VideoType.create!(name: "Social Cut", description: "Social edit", price_cents: 15_000, output_format: "mp4")
+    create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    create_offer_variant(key: "social_cut", name: "Social Cut", price_cents: 15_000)
   end
 
   it "shows the client order index" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
-    Project.create!(owner: client, participant: find_workspace_account(:pm, email: "pm@example.com"), status: :draft)
-    Notification.create!(project: project, pm: pm, kind: "project_created", body: "Unread PM notification")
-    Notification.create!(project: project, pm: pm, kind: "project_created", body: "Read PM notification", read_at: Time.current)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :confirmed)
+    Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: find_workspace_account(:pm, email: "pm@example.com"), vertical_key: "media_editing", status: :draft)
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Unread PM notification")
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Read PM notification", read_at: Time.current)
 
     get orders_path
 
@@ -34,7 +34,7 @@ RSpec.describe "Orders requests (detailed)" do
   it "keeps the customer-facing order flow intact during the order rename" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :draft)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :draft)
 
     get orders_path
     expect(response).to have_http_status(:ok)
@@ -42,7 +42,7 @@ RSpec.describe "Orders requests (detailed)" do
     expect(response.body).to include("New Order")
 
     get new_order_path
-    expect(response).to redirect_to(edit_order_path(Project.order(:created_at).last))
+    expect(response).to redirect_to(edit_order_path(Ordering::Infrastructure::Persistence::Order::OrderRecord.order(:created_at).last))
 
     get edit_order_path(project)
     expect(response).to have_http_status(:ok)
@@ -57,18 +57,18 @@ RSpec.describe "Orders requests (detailed)" do
   it "shows the pm order table sorted by creation date" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    highlight_reel = VideoType.find_by!(name: "Highlight Reel")
-    social_cut = VideoType.find_by!(name: "Social Cut")
+    highlight_reel = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    social_cut = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Social Cut")
     cookies[:workspace_role] = "pm"
 
     travel_to 2.days.ago do
-      older_project = Project.create!(owner: client, participant: pm, name: "Older Project", raw_footage_url: "https://example.com/older.mov", status: :pending)
-      older_project.video_type_selections.create!(video_type: highlight_reel, quantity: 1)
+      older_project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Older Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/older.mov" }, status: :placed)
+      older_project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => highlight_reel.id, "name" => highlight_reel.name, "price_cents" => highlight_reel.price_cents }, quantity: 1, line_total_cents: highlight_reel.price_cents)
     end
 
     travel_to 1.day.ago do
-      newer_project = Project.create!(owner: client, participant: pm, name: "Newer Project", raw_footage_url: "https://example.com/newer.mov", status: :in_progress)
-      newer_project.video_type_selections.create!(video_type: social_cut, quantity: 2)
+      newer_project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Newer Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/newer.mov" }, status: :confirmed)
+      newer_project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => social_cut.id, "name" => social_cut.name, "price_cents" => social_cut.price_cents }, quantity: 2, line_total_cents: social_cut.price_cents * 2)
     end
 
     get orders_path
@@ -91,7 +91,7 @@ RSpec.describe "Orders requests (detailed)" do
     pm = find_workspace_account(:pm, email: "pm@example.com")
     cookies[:workspace_role] = "pm"
 
-    Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/alpha.mov", status: :pending)
+    Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/alpha.mov" }, status: :placed)
 
     get orders_path
 
@@ -112,7 +112,7 @@ RSpec.describe "Orders requests (detailed)" do
     cookies[:workspace_role] = "pm"
 
     11.times do |index|
-      Project.create!(owner: client, participant: pm, name: "Project #{index + 1}", raw_footage_url: "https://example.com/#{index + 1}.mov", status: :pending)
+      Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project #{index + 1}", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/#{index + 1}.mov" }, status: :placed)
     end
 
     get orders_path(page: 2)
@@ -131,7 +131,7 @@ RSpec.describe "Orders requests (detailed)" do
 
     11.times do |index|
       travel_to (10 - index).minutes.ago do
-        Project.create!(owner: client, participant: pm, name: "Project #{index + 1}", raw_footage_url: "https://example.com/#{index + 1}.mov", status: :pending)
+        Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project #{index + 1}", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/#{index + 1}.mov" }, status: :placed)
       end
     end
 
@@ -155,10 +155,10 @@ RSpec.describe "Orders requests (detailed)" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Alpha", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     get order_path(project)
@@ -172,14 +172,14 @@ RSpec.describe "Orders requests (detailed)" do
   it "creates a draft and redirects to edit" do
     get new_order_path
 
-    draft = Project.order(:created_at).last
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.order(:created_at).last
 
     expect(response).to redirect_to(edit_order_path(draft))
     expect(draft.status).to eq("draft")
   end
 
   it "redirects submitted orders away from the editor" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", raw_footage_url: "https://example.com/pending.mov", status: :pending)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/pending.mov" }, status: :placed)
 
     get edit_order_path(project)
 
@@ -187,11 +187,7 @@ RSpec.describe "Orders requests (detailed)" do
   end
 
   it "renders the draft editor" do
-    offer = Offer.create!(key: "video_editing", name: "Video Editing", description: "Video editing services")
-    offer_item_type = OfferItemType.create!(key: "video_type", name: "Video Type", description: "Selectable video editing component", input_kind: "selection")
-    OfferVariant.create!(offer:, offer_item_type:, key: "highlight_reel", name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-
-    draft = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), status: :draft)
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), vertical_key: "media_editing", status: :draft)
 
     get edit_order_path(draft)
 
@@ -200,22 +196,22 @@ RSpec.describe "Orders requests (detailed)" do
     expect(response.body).to include("Video Editing")
     expect(response.body).to include("Highlight Reel")
     expect(response.body).to include('name="project[name]"')
-    expect(response.body).to include('name="project[raw_footage_url]"')
+    expect(response.body).to include('name="project[custom_attributes][source_url]"')
     expect(response.body).to include('name="project[selections_json]"')
     expect(response.body).to include('name="project[finalize]"')
   end
 
   it "autosaves a draft and keeps it in draft status" do
-    draft = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), status: :draft)
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), vertical_key: "media_editing", status: :draft)
 
     patch order_path(draft), params: {
       project: {
         name: "Project Beta",
-        raw_footage_url: "https://example.com/beta.mov",
+        custom_attributes: { source_url: "https://example.com/beta.mov" },
         finalize: "0",
         selections_json: [
-          { video_type_id: VideoType.find_by!(name: "Highlight Reel").id, quantity: 2 },
-          { video_type_id: VideoType.find_by!(name: "Social Cut").id, quantity: 1 }
+          { offer_variant_id: Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel").id, quantity: 2 },
+          { offer_variant_id: Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Social Cut").id, quantity: 1 }
         ].to_json
       }
     }
@@ -226,20 +222,20 @@ RSpec.describe "Orders requests (detailed)" do
 
     expect(draft.status).to eq("draft")
     expect(draft.name).to eq("Project Beta")
-    expect(draft.video_type_selections.count).to eq(2)
+    expect(draft.order_line_records.count).to eq(2)
   end
 
   it "finalizes a draft with selections" do
-    draft = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), status: :draft)
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), vertical_key: "media_editing", status: :draft)
 
     expect do
       patch order_path(draft), params: {
         project: {
           name: "Project Gamma",
-          raw_footage_url: "https://example.com/gamma.mov",
+          custom_attributes: { source_url: "https://example.com/gamma.mov" },
           finalize: "1",
           selections_json: [
-            { video_type_id: VideoType.find_by!(name: "Highlight Reel").id, quantity: 2 }
+            { offer_variant_id: Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel").id, quantity: 2 }
           ].to_json
         }
       }
@@ -248,9 +244,9 @@ RSpec.describe "Orders requests (detailed)" do
     expect(response).to redirect_to(orders_path)
 
     draft.reload
-    expect(draft.status).to eq("pending")
+    expect(draft.status).to eq("placed")
     expect(draft.participant.email).to eq("pm@example.com")
-    expect(draft.video_type_selections.count).to eq(1)
+    expect(draft.order_line_records.count).to eq(1)
     expect(draft.payments.count).to eq(1)
     expect(draft.active_payment).to be_present
     expect(draft.active_payment.amount_cents).to eq(50_000)
@@ -259,10 +255,10 @@ RSpec.describe "Orders requests (detailed)" do
 
   it "accepts a pending order as the pm" do
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", raw_footage_url: "https://example.com/pending.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/pending.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     patch accept_order_path(project)
@@ -270,15 +266,15 @@ RSpec.describe "Orders requests (detailed)" do
     expect(response).to redirect_to(orders_path)
 
     project.reload
-    expect(project.status).to eq("in_progress")
+    expect(project.status).to eq("confirmed")
   end
 
   it "accepts a pending order asynchronously" do
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Async", raw_footage_url: "https://example.com/async.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Async", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/async.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     patch accept_order_path(project), headers: { "X-Workspace-Async-Action" => "1" }
@@ -286,33 +282,33 @@ RSpec.describe "Orders requests (detailed)" do
     expect(response).to have_http_status(:ok)
     payload = JSON.parse(response.body)
 
-    expect(payload["project_id"]).to eq(project.id)
+    expect(payload["order_id"]).to eq(project.id)
     expect(payload["status_badge_text"]).to eq("En progreso")
     expect(payload["status_badge_class"]).to eq("text-bg-info")
     expect(payload["action_cell_html"]).to include("Marcar como completado")
 
     project.reload
-    expect(project.status).to eq("in_progress")
+    expect(project.status).to eq("confirmed")
   end
 
   it "rejects stale asynchronous pm row actions" do
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Async Stale", raw_footage_url: "https://example.com/stale.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Async Stale", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/stale.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     patch accept_order_path(project), headers: { "X-Workspace-Async-Action" => "1" }
     patch accept_order_path(project), headers: { "X-Workspace-Async-Action" => "1" }
 
     expect(response).to have_http_status(:conflict)
-    expect(project.reload.status).to eq("in_progress")
+    expect(project.reload.status).to eq("confirmed")
   end
 
   it "completes an in-progress order as the pm" do
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Active", raw_footage_url: "https://example.com/active.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Active", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/active.mov" }, status: :confirmed)
 
     patch complete_order_path(project)
 
@@ -326,20 +322,19 @@ RSpec.describe "Orders requests (detailed)" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: client, participant: pm, name: "Project Client Update", raw_footage_url: "https://example.com/client-update.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Client Update", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/client-update.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     expect do
       patch accept_order_path(project)
-    end.to change(Notification, :count).by(1)
+    end.to change(Notifications::Infrastructure::Persistence::NotificationRecord, :count).by(1)
 
-    notification = Notification.order(:created_at).last
+    notification = Notifications::Infrastructure::Persistence::NotificationRecord.order(:created_at).last
 
-    expect(notification.client).to eq(client)
-    expect(notification.pm).to be_nil
+    expect(notification.account).to eq(client)
     expect(notification.kind).to eq("project_accepted")
     expect(notification.body).to include("accepted and is now in progress")
   end
@@ -348,30 +343,29 @@ RSpec.describe "Orders requests (detailed)" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: client, participant: pm, name: "Project Client Complete", raw_footage_url: "https://example.com/client-complete.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: client, participant: pm, name: "Project Client Complete", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/client-complete.mov" }, status: :confirmed)
 
     expect do
       patch complete_order_path(project)
-    end.to change(Notification, :count).by(1)
+    end.to change(Notifications::Infrastructure::Persistence::NotificationRecord, :count).by(1)
 
-    notification = Notification.order(:created_at).last
+    notification = Notifications::Infrastructure::Persistence::NotificationRecord.order(:created_at).last
 
-    expect(notification.client).to eq(client)
-    expect(notification.pm).to be_nil
+    expect(notification.account).to eq(client)
     expect(notification.kind).to eq("project_completed")
     expect(notification.body).to include("has been completed")
   end
 
   it "completes an in-progress order asynchronously" do
     cookies[:workspace_role] = "pm"
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Async Complete", raw_footage_url: "https://example.com/complete.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Async Complete", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/complete.mov" }, status: :confirmed)
 
     patch complete_order_path(project), headers: { "X-Workspace-Async-Action" => "1" }
 
     expect(response).to have_http_status(:ok)
     payload = JSON.parse(response.body)
 
-    expect(payload["project_id"]).to eq(project.id)
+    expect(payload["order_id"]).to eq(project.id)
     expect(payload["status_badge_text"]).to eq("Completado")
     expect(payload["status_badge_class"]).to eq("text-bg-success")
     expect(payload["action_cell_html"]).to include("d-inline-flex flex-wrap gap-2 justify-content-end")
@@ -381,18 +375,18 @@ RSpec.describe "Orders requests (detailed)" do
   end
 
   it "rejects finalization without selections" do
-    draft = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), status: :draft)
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), vertical_key: "media_editing", status: :draft)
 
     patch order_path(draft), params: {
       project: {
         name: "Project Gamma",
-        raw_footage_url: "https://example.com/gamma.mov",
+        custom_attributes: { source_url: "https://example.com/gamma.mov" },
         finalize: "1",
         selections_json: "[]"
       }
     }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(response.body).to include("Add at least one video type")
+    expect(response.body).to include("Add at least one item")
   end
 end

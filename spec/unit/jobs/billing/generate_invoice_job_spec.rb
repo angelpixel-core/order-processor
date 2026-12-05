@@ -4,9 +4,16 @@ RSpec.describe Billing::GenerateInvoiceJob do
   it "attaches an invoice and creates a payment invoice delivery intent once" do
     client = workspace_account(:client, name: "Client")
     pm = workspace_account(:pm, name: "PM")
-    project = Project.create!(owner: client, participant: pm, name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :draft)
-    payment = Payments::Domain::Aggregates::Payment.create!(
-      project: project,
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :draft
+    )
+    payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(
+      order_id: order.id,
       status: :succeeded,
       provider: "fake",
       idempotency_key: SecureRandom.uuid,
@@ -17,7 +24,7 @@ RSpec.describe Billing::GenerateInvoiceJob do
 
     expect do
       described_class.perform_now(payment.id)
-    end.to change(Payments::Domain::Entities::PaymentInvoiceDeliveryIntent, :count).by(1)
+    end.to change(Payments::Infrastructure::Persistence::Payment::PaymentInvoiceDeliveryIntentRecord, :count).by(1)
 
     payment.reload
     expect(payment.invoice_generated_at).to be_present
