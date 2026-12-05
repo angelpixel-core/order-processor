@@ -270,7 +270,10 @@ module Ordering
           def payment_history_html
             ApplicationController.render(
               partial: "ordering/orders/payment_history",
-              locals: { project: self }
+              locals: {
+                project: self,
+                payments: payments.includes(:payment_attempts, :refunds).order(created_at: :desc)
+              }
             )
           end
 
