@@ -6,19 +6,23 @@ RSpec.describe "Orders requests" do
   before do
     workspace_account(:client, name: "Default Client")
     workspace_account(:pm, name: "Default PM")
-    offer = Offer.create!(key: "video_editing", name: "Video Editing", description: "Video editing services")
-    offer_item_type = OfferItemType.create!(key: "video_type", name: "Video Type", description: "Selectable video editing component", input_kind: "selection")
-    OfferVariant.create!(offer:, offer_item_type:, key: "highlight_reel", name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    VideoType.create!(name: "Highlight Reel", description: "Short edit", price_cents: 25_000, output_format: "mp4")
-    VideoType.create!(name: "Social Cut", description: "Social edit", price_cents: 15_000, output_format: "mp4")
+    create_offer_variant(key: "highlight_reel", name: "Highlight Reel", price_cents: 25_000)
+    create_offer_variant(key: "social_cut", name: "Social Cut", price_cents: 15_000)
   end
 
   it "shows the order shell index" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
-    Notification.create!(project: project, pm: pm, kind: "project_created", body: "Unread PM notification")
-    Notification.create!(project: project, pm: pm, kind: "project_created", body: "Read PM notification", read_at: Time.current)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project Alpha",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :confirmed
+    )
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Unread PM notification")
+    Notifications::Infrastructure::Persistence::NotificationRecord.create!(order_id: project.id, account: pm, kind: "project_created", body: "Read PM notification", read_at: Time.current)
 
     get orders_path
 
@@ -36,14 +40,14 @@ RSpec.describe "Orders requests" do
   it "creates a draft and redirects to edit" do
     get new_order_path
 
-    draft = Project.order(:created_at).last
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.order(:created_at).last
 
     expect(response).to redirect_to(edit_order_path(draft))
     expect(draft.status).to eq("draft")
   end
 
   it "redirects submitted orders away from the editor" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", raw_footage_url: "https://example.com/pending.mov", status: :pending)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/pending.mov" }, status: :placed)
 
     get edit_order_path(project)
 
@@ -51,7 +55,7 @@ RSpec.describe "Orders requests" do
   end
 
   it "renders the draft editor" do
-    draft = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), status: :draft)
+    draft = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), vertical_key: "media_editing", status: :draft)
 
     get edit_order_path(draft)
 
@@ -64,7 +68,7 @@ RSpec.describe "Orders requests" do
   end
 
   it "renders the order detail page" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Detail", raw_footage_url: "https://example.com/detail.mov", status: :pending)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Detail", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/detail.mov" }, status: :placed)
 
     get order_path(project)
 
@@ -77,10 +81,10 @@ RSpec.describe "Orders requests" do
 
   it "hides cancel once the payment succeeded and shows refund request when enabled" do
     allow(ENV).to receive(:fetch).with("CLIENT_REFUND_REQUEST_ENABLED", "false").and_return("true")
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Paid", raw_footage_url: "https://example.com/paid.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Paid", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/paid.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     get order_path(project)
@@ -90,7 +94,7 @@ RSpec.describe "Orders requests" do
   end
 
   it "shows reopen for cancelled client orders" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Cancelled", raw_footage_url: "https://example.com/cancelled.mov", status: :cancelled)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Cancelled", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/cancelled.mov" }, status: :cancelled)
 
     get order_path(project)
 
@@ -99,20 +103,20 @@ RSpec.describe "Orders requests" do
   end
 
   it "treats a cancel request as stale after payment succeeded" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Paid", raw_footage_url: "https://example.com/paid.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Paid", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/paid.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     patch cancel_order_path(project)
 
     expect(response).to redirect_to(orders_path)
-    expect(project.reload.status).to eq("pending")
+    expect(project.reload.status).to eq("placed")
   end
 
   it "reopens a cancelled order back to draft" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Cancelled", raw_footage_url: "https://example.com/cancelled.mov", status: :cancelled)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Cancelled", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/cancelled.mov" }, status: :cancelled)
 
     patch reopen_order_path(project)
 
@@ -122,10 +126,10 @@ RSpec.describe "Orders requests" do
 
   it "shows the client refund request button when the feature flag is enabled" do
     allow(ENV).to receive(:fetch).with("CLIENT_REFUND_REQUEST_ENABLED", "false").and_return("true")
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", raw_footage_url: "https://example.com/refund.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/refund.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     get order_path(project)
@@ -134,10 +138,10 @@ RSpec.describe "Orders requests" do
   end
 
   it "accepts a paid pending order as the pm" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", raw_footage_url: "https://example.com/pending.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Pending", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/pending.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     patch accept_order_path(project)
@@ -145,14 +149,14 @@ RSpec.describe "Orders requests" do
     expect(response).to redirect_to(orders_path)
 
     project.reload
-    expect(project.status).to eq("in_progress")
+    expect(project.status).to eq("confirmed")
   end
 
   it "creates a refund request for a paid order" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", raw_footage_url: "https://example.com/refund.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/refund.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
 
     patch request_refund_order_path(project)
@@ -164,10 +168,10 @@ RSpec.describe "Orders requests" do
   end
 
   it "approves a pending refund request as the pm" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", raw_footage_url: "https://example.com/refund.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/refund.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
     Payments::Application::Commands::RequestRefund.call(payment: payment, amount_cents: payment.amount_cents)
 
@@ -178,10 +182,10 @@ RSpec.describe "Orders requests" do
   end
 
   it "rejects a pending refund request as the pm" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", raw_footage_url: "https://example.com/refund.mov", status: :pending)
-    video_type = VideoType.find_by!(name: "Highlight Reel")
-    project.video_type_selections.create!(video_type: video_type, quantity: 1)
-    payment = Payments::Application::Commands::CreatePayment.call(project: project).data.fetch(:payment)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Refund", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/refund.mov" }, status: :placed)
+    variant = Catalog::Infrastructure::Persistence::OfferVariantRecord.find_by!(name: "Highlight Reel")
+    project.order_line_records.create!(offering_snapshot: { "offer_variant_id" => variant.id, "name" => variant.name, "price_cents" => variant.price_cents }, quantity: 1, line_total_cents: variant.price_cents)
+    payment = Payments::Application::Commands::CreatePayment.call(order: project).data.fetch(:payment)
     payment.update!(status: :succeeded)
     Payments::Application::Commands::RequestRefund.call(payment: payment, amount_cents: payment.amount_cents)
 
@@ -192,7 +196,7 @@ RSpec.describe "Orders requests" do
   end
 
   it "completes an in-progress order as the pm" do
-    project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Active", raw_footage_url: "https://example.com/active.mov", status: :in_progress)
+    project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project Active", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/active.mov" }, status: :confirmed)
 
     patch complete_order_path(project)
 
@@ -204,7 +208,7 @@ RSpec.describe "Orders requests" do
 
   describe "POST /orders/:id/simulate_payment_webhook" do
     it "forbids webhook simulation when the feature flag is disabled" do
-      project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
 
       post simulate_payment_webhook_order_path(project)
 
@@ -212,8 +216,8 @@ RSpec.describe "Orders requests" do
     end
 
     it "simulates payment webhook when the feature is enabled" do
-      project = Project.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project", raw_footage_url: "https://example.com/raw.mov", status: :pending)
-      payment = Payments::Domain::Aggregates::Payment.create!(project: project, status: :processing, provider: "fake", idempotency_key: SecureRandom.uuid, amount_cents: 10_000, currency: "USD")
+      project = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(owner: find_workspace_account(:client, email: "client@example.com"), participant: find_workspace_account(:pm, email: "pm@example.com"), name: "Project", vertical_key: "media_editing", custom_attributes: { "source_url" => "https://example.com/raw.mov" }, status: :placed)
+      payment = Payments::Infrastructure::Persistence::Payment::PaymentRecord.create!(order_id: project.id, status: :processing, provider: "fake", idempotency_key: SecureRandom.uuid, amount_cents: 10_000, currency: "USD")
 
       allow(Features).to receive(:payment_simulation_devtool_enabled?).and_return(true)
       expect(Payments::Infrastructure::Outbound::Webhooks::WebhookSimulator).to receive(:call).and_return(Core::Result::Success.(data: {}))

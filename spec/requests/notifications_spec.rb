@@ -30,8 +30,20 @@ RSpec.describe "Notifications requests" do
   it "marks a client notification as read" do
     client = find_workspace_account(:client, email: "client@example.com")
     pm = find_workspace_account(:pm, email: "pm@example.com")
-    project = Project.create!(owner: client, participant: pm, name: "Project Alpha", raw_footage_url: "https://example.com/raw.mov", status: :in_progress)
-    notification = Notification.create!(project: project, client: client, kind: "project_status_changed", body: "Order updated")
+    order = Ordering::Infrastructure::Persistence::Order::OrderRecord.create!(
+      owner: client,
+      participant: pm,
+      name: "Project Alpha",
+      vertical_key: "media_editing",
+      custom_attributes: { "source_url" => "https://example.com/raw.mov" },
+      status: :confirmed
+    )
+    notification = Notifications::Infrastructure::Persistence::NotificationRecord.create!(
+      order_id: order.id,
+      account: client,
+      kind: "project_status_changed",
+      body: "Order updated"
+    )
 
     patch notification_path(notification)
 
